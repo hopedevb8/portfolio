@@ -100,22 +100,34 @@ export const sweptRoof = (b, o) => {
     (u, t) => [-u * half(t), rise(u, t), (-d / 2) * (1 - t)],
     (u, t) => [-half(t), rise(u, t), ((u * d) / 2) * (1 - t)],
   ];
-  const sheet = (hex, quads) => {
+  // Rows of tiles run along the eave and up the slope, whichever side they are on
+  const slope = [Math.hypot(d / 2, h), Math.hypot((w * (1 - ridge)) / 2, h)];
+  const sheet = (hex, quads, surf) => {
     const pos = [];
-    quads.forEach(([p, q, r, s]) => pos.push(...p, ...q, ...r, ...p, ...r, ...s));
+    const lay = [];
+    quads.forEach(([p, q, r, s, side = 0, t0 = 0, t1 = 0]) => {
+      pos.push(...p, ...q, ...r, ...p, ...r, ...s);
+      const u = v => v[side % 2 ? 2 : 0];
+      const [lo, hi] = [t0, t1].map(t => t * slope[side % 2]);
+      lay.push([u(p), lo], [u(q), lo], [u(r), hi], [u(p), lo], [u(r), hi], [u(s), hi]);
+    });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
-    b.add(g, hex, x, y, z, { ao: 1 });
+    b.add(g, hex, x, y, z, { ao: 1, surf, lay: surf === 'tile' ? lay : null });
   };
   const us = Array.from({ length: COLS }, (_, i) => [(i / COLS) * 2 - 1, ((i + 1) / COLS) * 2 - 1]);
   for (let r = 0; r < ROWS; r++) {
     const [t0, t1] = [r / ROWS, (r + 1) / ROWS];
-    const strip = at => us.map(([a, c]) => [at(a, t0), at(c, t0), at(c, t1), at(a, t1)]);
+    const strip = at =>
+      us.map(([a, c]) => {
+        const quad = [at(a, t0), at(c, t0), at(c, t1), at(a, t1)];
+        return [...quad, sides.indexOf(at), t0, t1];
+      });
     const upright = t0 >= gable - 1e-6;
-    sheet(tiles[r % 2], sides.filter((_, i) => !upright || i % 2 === 0).flatMap(strip));
+    sheet(tiles[r % 2], sides.filter((_, i) => !upright || i % 2 === 0).flatMap(strip), 'tile');
     if (upright) {
-      sheet(plaster, sides.filter((_, i) => i % 2).flatMap(strip));
+      sheet(plaster, sides.filter((_, i) => i % 2).flatMap(strip), 'plaster');
     }
   }
   const under = p => [p[0], p[1] - 0.16, p[2]];
@@ -174,6 +186,35 @@ export const sweptRoof = (b, o) => {
         },
       );
     });
+  });
+};
+
+/** A lotus in flower: three rings of petals, the inner ones closing over the yellow heart. */
+export const lotus = (b, x, y, z, r) => {
+  b.cyl('#6f9a4a', r * 0.07, r * 0.07, r * 1.7, x, y - r * 1.7, z, { seg: 5 });
+  b.cyl('#ffd65c', r * 0.24, r * 0.12, r * 0.34, x, y, z, { seg: 8, ao: 1 });
+  [
+    [9, 0.62, 0.95, '#ffb3cd'],
+    [8, 0.4, 0.6, '#ff9fc0'],
+    [6, 0.24, 0.3, '#ffc8da'],
+  ].forEach(([n, out, lean, hex], ring) => {
+    for (let i = 0; i < n; i++) {
+      const a = ((i + ring * 0.5) / n) * Math.PI * 2;
+      b.at(
+        x + Math.sin(a) * r * out,
+        y + r * (0.24 + ring * 0.12),
+        z + Math.cos(a) * r * out,
+        a,
+        () =>
+          b.ball(hex, r * 0.5, 0, 0, 0, {
+            s: [0.5, 1, 0.16],
+            rx: lean,
+            seg: 6,
+            rings: 5,
+            ao: 0.82,
+          }),
+      );
+    }
   });
 };
 

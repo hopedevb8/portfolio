@@ -24,11 +24,68 @@ import {
   keepClear,
   landmark,
   lanternLine,
+  lotus,
   nameBoard,
   railing,
   sweptRoof,
   taper,
 } from './parts';
+
+// What each place is built of, by colour
+const CITADEL = {
+  '#a9826b': 'brick',
+  '#7d6152': 'brick',
+  '#a3a49c': 'block',
+  '#c3c4ba': 'block',
+  '#8a2b1c': 'wood',
+  '#5f2015': 'wood',
+  '#d9a02c': 'wood',
+  '#9c2f1d': 'wood',
+  '#d9cfb8': 'paint',
+};
+const HANDS = {
+  '#c4c1b4': 'rock',
+  '#9c9a8d': 'rock',
+  '#a9784a': 'wood',
+  '#9b6c41': 'wood',
+};
+const OLD_TOWN = {
+  '#f0b22e': 'plaster',
+  '#e8a324': 'plaster',
+  '#f3bf4c': 'plaster',
+  '#e6a02f': 'plaster',
+  '#dd8a80': 'plaster',
+  '#5b514a': 'plaster',
+  '#b9665f': 'plaster',
+  '#4f3122': 'wood',
+  '#6b4631': 'wood',
+  '#5d3b28': 'wood',
+  '#5a3527': 'wood',
+  '#8f5b38': 'wood',
+  '#84522f': 'wood',
+  '#8d7a66': 'wood',
+  '#a39a88': 'block',
+  '#968d7b': 'block',
+  '#a88a5a': 'block',
+};
+const BRICKWORK = {
+  '#b56a4b': 'cham',
+  '#935842': 'cham',
+  '#cdb08c': 'block',
+  '#a98a6a': 'block',
+};
+const MARKET = {
+  '#f1d3ae': 'paint',
+  '#fff1dc': 'paint',
+  '#d9b48c': 'paint',
+};
+const MONUMENT = {
+  '#f4f1ea': 'paint',
+  '#e2ddd0': 'paint',
+  '#e2c98d': 'paint',
+  '#a8604a': 'brick',
+  '#7c5a3c': 'wood',
+};
 
 /** Ngọ Môn, the south gate of the Imperial City. */
 const buildHue = (b, signs, colliders, places, clear) => {
@@ -124,7 +181,7 @@ const buildHue = (b, signs, colliders, places, clear) => {
     const [lx, lz] = [60 + Math.cos(a) * d * 7, 156 + Math.sin(a) * d * 5];
     b.cyl(i % 3 ? '#4f9a57' : '#6bb35f', 0.6, 0.2, 0.09, lx, -0.86, lz, { seg: 9, ao: 1 });
     if (i % 4 === 0) {
-      b.ball('#ff9fc0', 0.26, lx, -0.5, lz, { s: [1, 0.9, 1], seg: 7, rings: 5 });
+      lotus(b, lx, -0.52, lz, 0.34);
     }
   }
   keepClear(clear, x - 14, z - 5, x + 14, z + 20);
@@ -527,25 +584,6 @@ const buildMySon = (b, signs, colliders, places, clear, clusters, rng) => {
         flame.quadraticCurveTo(f * 1.15, f * 0.7, f, 0);
         b.extrude(WORN, flame, 0.22, 0, 0.8 + h * 0.56, w / 2 + out - 0.05, { ao: 1 });
       });
-      // Newer bricks, burnt ones and moss, no wall all of one colour
-      faces(() => {
-        for (let i = 0; i < 9; i++) {
-          const hex = ['#c98363', '#6f3f30', '#c98363', '#7d7a3f', '#a35a40'][i % 5];
-          const px = (rng() - 0.5) * w * 0.84;
-          b.box(
-            hex,
-            0.24 + rng() * 0.4,
-            0.12 + rng() * 0.22,
-            0.05,
-            px,
-            1 + rng() * h * 0.85,
-            w / 2,
-            {
-              ao: 1,
-            },
-          );
-        }
-      });
       // Courses of brick stepping out under the eaves
       let y = 0.8 + h;
       const cornice = (size, at) =>
@@ -902,10 +940,10 @@ const buildCape = (b, signs, colliders, places, clear, rng) => {
 
 export const buildSouth = (b, ctx) => {
   const { signs, colliders, places, clear, clusters, props, lamps, rng } = ctx;
-  buildHue(b, signs, colliders, places, clear);
-  buildGolden(b, signs, colliders, places);
-  buildHoiAn(b, signs, colliders, places, clear, lamps, clusters);
-  buildMySon(b, signs, colliders, places, clear, clusters, rng);
-  buildBenThanh(b, signs, colliders, places, clear, props);
-  buildCape(b, signs, colliders, places, clear, rng);
+  b.wear(CITADEL, () => buildHue(b, signs, colliders, places, clear));
+  b.wear(HANDS, () => buildGolden(b, signs, colliders, places));
+  b.wear(OLD_TOWN, () => buildHoiAn(b, signs, colliders, places, clear, lamps, clusters));
+  b.wear(BRICKWORK, () => buildMySon(b, signs, colliders, places, clear, clusters, rng));
+  b.wear(MARKET, () => buildBenThanh(b, signs, colliders, places, clear, props));
+  b.wear(MONUMENT, () => buildCape(b, signs, colliders, places, clear, rng));
 };

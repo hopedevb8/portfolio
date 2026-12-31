@@ -120,7 +120,7 @@ export const palm = (b, x, z, rng) => {
     const dir = (f / fronds) * Math.PI * 2 + rng() * 0.3;
     const len = 2.5 + rng() * 0.7;
     const rise = 0.5 + rng() * 0.6;
-    const segs = 7;
+    const segs = 15;
     const pos = [];
     const at = t => [
       Math.cos(dir) * len * t,
@@ -131,9 +131,16 @@ export const palm = (b, x, z, rng) => {
     for (let i = 0; i < segs; i++) {
       const p0 = at(i / segs);
       const p1 = at((i + 1) / segs);
-      const width = 0.62 * Math.sin(((i + 0.8) / (segs + 0.6)) * Math.PI) + 0.08;
+      // Slim leaflets, longest a third of the way out, hanging a little and pointing forwards
+      const t = (i + 0.5) / segs;
+      const width = 0.86 * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) ** 0.7 + 0.1;
+      const on = 0.16 + t * 0.2;
       [1, -1].forEach(s => {
-        const out = [p1[0] + side[0] * s * width, p1[1] - 0.24, p1[2] + side[2] * s * width];
+        const out = [
+          p1[0] + side[0] * s * width + Math.cos(dir) * on,
+          p1[1] - 0.16 - width * 0.36 - (i % 3) * 0.05,
+          p1[2] + side[2] * s * width + Math.sin(dir) * on,
+        ];
         pos.push(...(s > 0 ? [...p0, ...out, ...p1] : [...p0, ...p1, ...out]));
       });
     }
@@ -145,6 +152,15 @@ export const palm = (b, x, z, rng) => {
     }
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     b.add(g, f % 2 ? '#93c94a' : '#74b440', ...tip, { kind: 'leaf', ao: 0.85 });
+    b.tube(
+      '#a9b861',
+      [0, 0.35, 0.7, 1].map(t => at(t).map((n, k) => n + tip[k])),
+      0.025,
+      {
+        seg: 6,
+        sides: 3,
+      },
+    );
   }
 };
 
@@ -162,6 +178,7 @@ export const stone = (b, x, y, z, r, rng, hex) => {
     s: [r, r * (0.6 + rng() * 0.3), r * (0.75 + rng() * 0.4)],
     ry: rng() * 6,
     ao: 0.7,
+    surf: 'rock',
   });
 };
 
@@ -216,6 +233,7 @@ export const karst = (b, clusters, x, z, r, h, rng) => {
   b.add(g, ['#c6c6a4', '#cfcaa9', '#bcc09f'][Math.floor(rng() * 3)], x, -2, z, {
     flat: true,
     ao: 0.62,
+    surf: 'rock',
   });
   // Pale streaks where the rock face has split off
   for (let i = 0; i < 5; i++) {

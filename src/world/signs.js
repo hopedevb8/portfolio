@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const ATLAS_W = 2048;
+const ATLAS_W = 4096;
 const PX = 84; // atlas pixels per world unit
 
 export const DISPLAY = '"Bungee", sans-serif';
@@ -28,7 +28,9 @@ const halves = text => {
 
 /** All lettering in the world lives on one texture, drawn once the fonts are in. */
 export class SignAtlas {
-  constructor() {
+  /** `sharp` is how many times the usual detail the lettering gets. */
+  constructor(sharp = 1) {
+    this.sharp = sharp;
     this.items = [];
   }
 
@@ -56,7 +58,7 @@ export class SignAtlas {
     [...this.items]
       .sort((a, b) => b.h * (b.res || 1) - a.h * (a.res || 1))
       .forEach(item => {
-        const px = PX * (item.res || 1);
+        const px = PX * (item.res || 1) * this.sharp;
         item.pw = Math.ceil(item.w * px);
         item.ph = Math.ceil(item.h * px);
         if (x + item.pw + 4 > ATLAS_W) {
@@ -84,11 +86,17 @@ export class SignAtlas {
       emissiveMap: texture,
       emissive: 0xffffff,
       alphaTest: 0.5,
+      alphaToCoverage: true,
     });
     material.onBeforeCompile = shader => {
       shader.uniforms.uNight = shared.night;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <common>', '#include <common>\nuniform float uNight;\n#undef OPAQUE')
+        // Letters cut out of nothing keep a soft edge
+        .replace(
+          '#include <alphatest_fragment>',
+          'diffuseColor.a = clamp((diffuseColor.a - 0.5) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.02) discard;',
+        )
         .replace(
           '#include <emissivemap_fragment>',
           'totalEmissiveRadiance = diffuseColor.rgb * uNight * 0.75;',

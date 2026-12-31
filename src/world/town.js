@@ -43,6 +43,13 @@ const TILE_DARK = '#a8432c';
 const WOOD = '#9a6a3c';
 const WARM = '#ffd27a';
 
+/** What the town is built of, by the colour it is painted. */
+const SKIN = {
+  ...Object.fromEntries([...WALLS, '#fff3dc', '#fff7e6', '#f1dfc0'].map(hex => [hex, 'paint'])),
+  ...Object.fromEntries([WOOD, '#7a5230', '#b48a5c', '#7c5a3c'].map(hex => [hex, 'wood'])),
+  '#a99b86': 'block',
+};
+
 /** Stepped clay-tile roof, ridge running left to right. `y` is the eave. */
 export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
   const rows = 6;
@@ -58,7 +65,7 @@ export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
         0,
         y + (h * (i + 0.5)) / rows,
         z + side * (d / 2 - run * (i + 0.5)),
-        { rx: side * pitch, ao: 1 },
+        { rx: side * pitch, ao: 1, surf: 'tile' },
       );
     });
   }
@@ -69,7 +76,11 @@ export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
     [0, h - 0.1],
   ];
   [1, -1].forEach(side =>
-    b.extrude('#f1dfc0', gable, 0.12, side * (w / 2 - 0.22), y, z, { ry: Math.PI / 2, ao: 1 }),
+    b.extrude('#f1dfc0', gable, 0.12, side * (w / 2 - 0.22), y, z, {
+      ry: Math.PI / 2,
+      ao: 1,
+      surf: 'plaster',
+    }),
   );
 };
 
@@ -934,6 +945,7 @@ export const buildBuffalo = (b, x, z, ry, colliders) => {
 export const createTown = (scene, materials, signs, shared, terrain, data, small) => {
   const rng = makeRng(2026);
   const b = new Builder();
+  b.skin = SKIN;
   const colliders = [];
   const clusters = [];
   const props = [{ kind: 'ball', x: PITCH.x, z: PITCH.z }];

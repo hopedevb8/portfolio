@@ -102,7 +102,7 @@ export const createWorld = async ({
   scene.add(grass);
 
   const materials = createMaterials(shared);
-  const signs = new SignAtlas();
+  const signs = new SignAtlas(small ? 1 : 1.4);
   const town = createTown(scene, materials, signs, shared, terrain, data, small);
   const [fixedSigns, letters] = await Promise.all([
     signs.build(shared),
@@ -115,7 +115,7 @@ export const createWorld = async ({
     scene.add(mesh);
   });
 
-  const mood = createMood(scene, water, shared, small ? 1024 : 2048);
+  const mood = createMood(scene, water, shared, small ? 2048 : 4096);
   let sky = skyInVietnam();
   mood.set(sky, true);
   const audio = createAudio();
@@ -405,7 +405,13 @@ export const createWorld = async ({
   window.addEventListener('pointerup', onUp);
 
   let lens = small ? null : createLens(renderer);
-  let ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+  // As sharp as the screen, up to a point: on a very large one nobody sees the difference
+  const MOST = small ? 1.6e6 : 4.4e6;
+  let ratio = Math.min(
+    window.devicePixelRatio || 1,
+    2,
+    Math.max(1, Math.sqrt(MOST / (canvas.clientWidth * canvas.clientHeight || 1))),
+  );
   const resize = () => {
     width = canvas.clientWidth || 1;
     height = canvas.clientHeight || 1;
@@ -689,6 +695,7 @@ export const createWorld = async ({
     ratio = Math.min(ratio, value);
   };
   const savings = [
+    sharpness(1.6),
     sharpness(1.25),
     () => {
       grass.geometry.instanceCount = Math.round(grass.geometry.instanceCount * 0.55);

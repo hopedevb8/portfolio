@@ -268,22 +268,34 @@ vec3 m = texture2D(uMask, muv).rgb;
 float n1 = vnoise(vW.xz * 0.22);
 float n2 = vnoise(vW.xz * 1.9);
 float n3 = vnoise(vW.xz * 7.0);
+float px = length(fwidth(vW.xz));
+float fine = 1.0 - smoothstep(0.03, 0.12, px);
+float n4 = mix(0.5, vnoise(vW.xz * 31.0), fine);
+float n5 = mix(0.5, vnoise(vW.xz * vec2(17.0, 19.0) + 5.0), fine);
 float wob = (n2 - 0.5) * 0.16;
 float country = max(max(step(12.0, vW.z) * step(abs(vW.x), 95.0) * step(vW.z, 56.0), step(vW.z, -54.0)), step(190.0, vW.z) * step(vW.x, -36.0));
 float broad = vnoise(vW.xz * 0.05 + 3.0);
 vec3 col = mix(hex(0x4f8a2f), hex(0x86b33c), n1 * 0.6 + n2 * 0.4);
 col = mix(col, hex(0xa9b24a), smoothstep(0.55, 0.85, broad) * 0.6);
 col *= 0.9 + n3 * 0.2;
+col *= 0.84 + n4 * 0.2 + n5 * 0.12;
 // beach
 float sand = 1.0 - smoothstep(-0.42, -0.06, vW.y + wob * 0.5);
 col = mix(col, mix(hex(0xe9c98d), hex(0xf4deb0), n2), sand);
 col = mix(col, hex(0xb9935f), smoothstep(-0.62, -0.95, vW.y));
+col *= mix(1.0, 0.9 + n4 * 0.12 + n5 * 0.08, sand);
 col = mix(col, col * 0.82, sand * smoothstep(-0.55, -0.72, vW.y)); // damp sand by the water
 // pavement, tiled
 vec2 tile = abs(fract(vW.xz * 0.8) - 0.5);
 float line = smoothstep(0.455, 0.485, max(tile.x, tile.y));
 vec3 pave = mix(hex(0xe6cfa6), hex(0xdcbf93), hash21(floor(vW.xz * 0.8)) * 0.8);
-pave = mix(pave, hex(0xc4a27a), line * 0.7);
+// each slab is four small ones, chipped and swept unevenly
+vec2 quarter = abs(fract(vW.xz * 1.6 + 0.0) - 0.5);
+float hair = smoothstep(0.5 - max(0.02, px * 1.6), 0.5, max(quarter.x, quarter.y)) * fine;
+pave *= 1.0 - hair * 0.14;
+pave *= 0.95 + hash21(floor(vW.xz * 1.6) + 3.0) * 0.08 * fine;
+pave *= 0.88 + n4 * 0.12 + n5 * 0.06 + n2 * 0.06;
+pave = mix(pave, hex(0xb08c66), line * 0.75);
 float isPitch = step(vW.x, 75.0) * step(-36.0, vW.z) * step(${(PITCH.x - PITCH.w / 2 - 1).toFixed(
           1,
         )}, vW.x) * step(vW.z, -9.0);
@@ -310,6 +322,12 @@ col = mix(col, mix(hex(0x8a6a3c), hex(0x6f8a3a), n2), steep);
 float edge = m.r + wob * country;
 vec3 dirt = mix(hex(0xc76f3d), hex(0xd98a50), n2 * 0.7 + n3 * 0.3);
 vec3 tar = mix(hex(0x69748a), hex(0x747f94), n2 * 0.5 + n3 * 0.5);
+// chips in the asphalt, darker patches where it was mended, and hairline cracks
+tar *= 0.8 + n4 * 0.26 + n5 * 0.14;
+tar *= 1.0 - 0.14 * smoothstep(0.66, 0.68, vnoise(vW.xz * 0.31 + 11.0));
+float crack = abs(vnoise(vW.xz * 0.9 + n3 * 0.35) - 0.5);
+tar *= 1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.012 + px * 0.5, crack)) * fine * step(0.55, vnoise(vW.xz * 0.17));
+dirt *= 0.84 + n4 * 0.2 + n5 * 0.12;
 float kerb = smoothstep(0.24, 0.3, edge) * (1.0 - country);
 col = mix(col, hex(0xf2e2c0), kerb);
 col = mix(col, mix(tar, dirt, country), smoothstep(0.46, 0.54, edge));
@@ -391,6 +409,13 @@ void main(){
   vec3 view = normalize(cameraPosition - vW);
   float fres = pow(1.0 - max(dot(nrm, view), 0.0), 3.0);
   col = mix(col, uSky, clamp(fres * 1.5, 0.0, 0.6));
+  // the small chop between the big ripples, close up
+  float chop = 1.0 - smoothstep(0.03, 0.14, length(fwidth(vW.xz)));
+  float c0 = vnoise(vW.xz * vec2(3.1, 5.2) + vec2(uTime * 0.7, -uTime * 0.5));
+  float c1 = vnoise(vW.xz * vec2(8.5, 12.0) - vec2(uTime * 0.9, uTime * 0.6));
+  float crest = c0 * 0.62 + c1 * 0.38;
+  col *= 1.0 + (crest - 0.5) * 0.3 * chop;
+  col += uSky * smoothstep(0.66, 0.78, crest) * 0.16 * chop;
   float glint = pow(max(dot(nrm, normalize(view + uSunDir)), 0.0), 260.0);
   col = mix(col, uFoam, foam);
   col += uSun * glint * 1.6;

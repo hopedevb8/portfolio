@@ -22,12 +22,68 @@ import {
   flare,
   keepClear,
   landmark,
+  lotus,
   nameBoard,
   railing,
   sweptRoof,
   taper,
 } from './parts';
 import { buildFence } from './ward';
+
+// What each place is built of, by colour
+const IRONWORK = {
+  '#6f5a4e': 'iron',
+  '#8a5a3f': 'iron',
+  '#5c4636': 'wood',
+  '#7f8088': 'wood',
+  '#777881': 'wood',
+  '#b9ad97': 'block',
+  '#cbbfa8': 'block',
+};
+const GRANITE = {
+  '#a5aaa9': 'slab',
+  '#8f9596': 'slab',
+  '#7b8183': 'slab',
+  '#86402f': 'slab',
+  '#8a3f22': 'wood',
+};
+const PAGODA = {
+  '#5a3325': 'wood',
+  '#47281d': 'wood',
+  '#9c2f1d': 'wood',
+  '#dcd5c6': 'paint',
+  '#b4aca0': 'block',
+  '#a8705a': 'brick',
+  '#a9735a': 'brick',
+  '#9c674f': 'brick',
+};
+const TEMPLE = {
+  '#e3ddcf': 'paint',
+  '#cbc3b1': 'paint',
+  '#a8301f': 'wood',
+  '#7c2217': 'wood',
+  '#a97a62': 'brick',
+  '#b5866c': 'brick',
+  '#8b9591': 'rock',
+  '#9aa39f': 'rock',
+};
+const LAKESIDE = {
+  '#b3ab95': 'plaster',
+  '#857d6a': 'plaster',
+  '#dcd6c6': 'plaster',
+  '#d9b25a': 'plaster',
+  '#d8402a': 'wood',
+  '#7c2217': 'wood',
+  '#8f2f1c': 'wood',
+};
+const BAYSIDE = {
+  '#a5a49c': 'rock',
+  '#9a9a93': 'rock',
+  '#dcd8c6': 'rock',
+  '#b98a56': 'wood',
+  '#a87a48': 'wood',
+  '#7c5a3c': 'wood',
+};
 
 /** The old iron bridge over the Red River. */
 const buildLongBien = (b, signs, colliders) => {
@@ -151,23 +207,15 @@ const globeLamp = (b, x, z) => {
 const buildMausoleum = (b, signs, colliders, places, clear, clusters, rng) => {
   const { x, z } = MAUSOLEUM;
   const [LIGHT, GREY, DARK] = ['#a5aaa9', '#8f9596', '#7b8183'];
-  const course = (w, d, y) => b.box('#666c6e', w + 0.06, 0.05, d + 0.06, 0, y, 0, { ao: 1 });
   b.at(x, 0, z, 0, () => {
     // Three broad steps of granite, each one set back from the last
     b.box(DARK, 27, 1.9, 17, 0, 0, 0, { ao: 0.88 });
     b.box(GREY, 21.4, 1.5, 14, 0, 1.9, 0, { ao: 0.92 });
     b.box(LIGHT, 17, 1.1, 11.8, 0, 3.4, 0, { ao: 0.95 });
-    [
-      [27, 17, 0.62],
-      [27, 17, 1.25],
-      [21.4, 14, 2.62],
-      [17, 11.8, 3.92],
-    ].forEach(([w, d, y]) => course(w, d, y));
     // The chamber, faced with dark red marble, behind square columns
     b.box('#86402f', 12.2, 4.9, 7.8, 0, 4.5, 0, { ao: 0.86 });
     const column = (px, pz, w = 0.86) => {
       b.box(LIGHT, w, 4.9, w, px, 4.5, pz, { ao: 0.92 });
-      [5.6, 6.8, 8].forEach(y => b.box('#7d8385', w + 0.04, 0.04, w + 0.04, px, y, pz, { ao: 1 }));
     };
     for (let i = 0; i < 6; i++) {
       const px = (i - 2.5) * 2.62;
@@ -375,7 +423,7 @@ const buildOnePillar = (b, signs, colliders, places, clear) => {
           ao: 1,
         });
         if (i % 6 === 0) {
-          b.ball('#ff9fc0', 0.22, lx, -0.5, lz, { s: [1, 0.9, 1], seg: 7, rings: 5 });
+          lotus(b, lx, -0.5, lz, 0.3);
         }
       }
     }
@@ -481,6 +529,16 @@ const buildLiterature = (b, signs, colliders, places, clear) => {
         b.ball('#9aa39f', 0.2, px, 0.42, dz + 0.85);
         b.box('#8b9591', 0.95, 1.6, 0.22, px, 0.45, dz, { ao: 0.9 });
         b.cyl('#8b9591', 0.475, 0.475, 0.22, px, 2.05, dz, { rx: Math.PI / 2, seg: 16 });
+        b.box('#76817d', 0.8, 0.05, 0.02, px, 1.95, dz + 0.11, { ao: 1 });
+        b.torus('#76817d', 0.2, 0.025, px, 2.2, dz + 0.11, { seg: 14, rings: 4 });
+        for (let k = 0; k < 7; k++) {
+          for (let n = 0; n < 9; n++) {
+            const cut = 0.05 + ((k * 5 + n * 3) % 4) * 0.02;
+            b.box('#68726f', 0.045, cut, 0.02, px + (k - 3) * 0.11, 0.62 + n * 0.14, dz + 0.11, {
+              ao: 1,
+            });
+          }
+        }
         colliders.push({ x: x + px, z: z + dz, r: 0.7 });
       });
     });
@@ -803,7 +861,7 @@ const buildBay = (b, signs, colliders, places, clear, clusters, props, rng) => {
 
 export const buildNorth = (b, ctx) => {
   const { signs, colliders, places, clear, clusters, props, rng } = ctx;
-  buildLongBien(b, signs, colliders);
+  b.wear(IRONWORK, () => buildLongBien(b, signs, colliders));
   places.push(
     landmark(
       'long-bien',
@@ -821,9 +879,9 @@ export const buildNorth = (b, ctx) => {
     sub: 'Long Biên Bridge',
     w: 5.2,
   });
-  buildMausoleum(b, signs, colliders, places, clear, clusters, rng);
-  buildOnePillar(b, signs, colliders, places, clear);
-  buildLiterature(b, signs, colliders, places, clear);
-  buildSwordLake(b, signs, colliders, places, clear, clusters);
-  buildBay(b, signs, colliders, places, clear, clusters, props, rng);
+  b.wear(GRANITE, () => buildMausoleum(b, signs, colliders, places, clear, clusters, rng));
+  b.wear(PAGODA, () => buildOnePillar(b, signs, colliders, places, clear));
+  b.wear(TEMPLE, () => buildLiterature(b, signs, colliders, places, clear));
+  b.wear(LAKESIDE, () => buildSwordLake(b, signs, colliders, places, clear, clusters));
+  b.wear(BAYSIDE, () => buildBay(b, signs, colliders, places, clear, clusters, props, rng));
 };
