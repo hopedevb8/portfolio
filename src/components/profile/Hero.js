@@ -134,7 +134,7 @@ const Hero = () => {
             <Link className="cv" to="/cv/">
               View my CV
             </Link>
-            <Link className="ride" to="/ride/">
+            <Link className="ride" to="/">
               Ride the bike in 3D
             </Link>
           </div>

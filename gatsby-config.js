@@ -18,7 +18,7 @@ module.exports = {
     `gatsby-transformer-sharp`,
     {
       resolve: `gatsby-plugin-sitemap`,
-      options: { excludes: ['/admin/', '/archive/'] },
+      options: { excludes: ['/admin/', '/archive/', '/ride/'] },
     },
     `gatsby-plugin-robots-txt`,
     {

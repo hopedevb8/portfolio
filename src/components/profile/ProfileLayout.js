@@ -117,23 +117,27 @@ const Foot = styled.footer`
   }
 `;
 
+// The CMS stores section links as they were when this page was the homepage
+const here = url => url.replace(/^\/#/, '/profile/#');
+
 const Nav = () => {
   const { portfolio } = usePortfolio();
   const { name, navLinks = [] } = portfolio.profile || {};
   return (
     <Bar>
       <nav aria-label="Main">
-        <Link className="plate" to="/">
+        <Link className="plate" to="/profile/">
           {name}
         </Link>
         <ul>
           {navLinks.map(link => (
             <li key={link.url}>
-              <Link to={link.url}>{link.name}</Link>
+              <Link to={here(link.url)}>{link.name}</Link>
             </li>
           ))}
         </ul>
         <Link to="/cv/">CV</Link>
+        <Link to="/">Play</Link>
       </nav>
     </Bar>
   );

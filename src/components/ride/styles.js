@@ -327,7 +327,18 @@ export const Hud = styled.div`
 
   @media (max-width: 480px) {
     .tools {
-      gap: 6px;
+      right: max(10px, env(safe-area-inset-right));
+      gap: 5px;
+    }
+
+    .tool {
+      min-width: 44px;
+      padding: 0 10px;
+      font-size: 0.95rem;
+    }
+
+    .again {
+      left: max(10px, env(safe-area-inset-left));
     }
 
     .race {
@@ -339,11 +350,28 @@ export const Hud = styled.div`
     }
 
     .plate {
-      padding: 6px 10px;
+      left: max(10px, env(safe-area-inset-left));
+      max-width: 90px;
+      padding: 6px 8px;
     }
 
     .plate b {
       font-size: 1.25rem;
+    }
+  }
+
+  /* The smallest phones: the count goes under the buttons */
+  @media (max-width: 345px) {
+    .plate {
+      top: calc(max(16px, env(safe-area-inset-top)) + 58px);
+    }
+
+    .again {
+      top: calc(max(16px, env(safe-area-inset-top)) + 164px);
+    }
+
+    .note {
+      top: calc(max(16px, env(safe-area-inset-top)) + 224px);
     }
   }
 `;

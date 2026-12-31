@@ -72,7 +72,7 @@ const Contact = ({ portfolio }) => {
         <button className="other" type="button" onClick={copy}>
           <span aria-live="polite">{copied ? 'Copied' : 'Copy address'}</span>
         </button>
-        <Link className="other" to="/#contact">
+        <Link className="other" to="/profile/#contact">
           Use the form
         </Link>
       </div>

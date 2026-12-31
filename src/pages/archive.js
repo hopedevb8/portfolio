@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { navigate } from 'gatsby';
 
-// The full project list now lives on the homepage; old links still work.
+// The full project list now lives on the profile; old links still work.
 const ArchivePage = () => {
   useEffect(() => {
-    navigate('/#projects', { replace: true });
+    navigate('/profile/#projects', { replace: true });
   }, []);
   return null;
 };

@@ -1,19 +1,32 @@
-import React from 'react';
-import ProfileLayout from '../components/profile/ProfileLayout';
-import Hero from '../components/profile/Hero';
-import Work from '../components/profile/Work';
-import Road from '../components/profile/Road';
-import About from '../components/profile/About';
-import Contact from '../components/profile/Contact';
+import React, { useEffect } from 'react';
+import { navigate } from 'gatsby';
+import '@fontsource/bungee/400.css';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import { Head } from '@components';
+import { PortfolioProvider } from '../context/portfolio';
+import ProfileStyle from '../components/profile/styles';
+import Ride from '../components/ride/Ride';
 
-const IndexPage = () => (
-  <ProfileLayout>
-    <Hero />
-    <Work />
-    <Road />
-    <About />
-    <Contact />
-  </ProfileLayout>
-);
+// Sections that used to be on this page and may still be linked to
+const MOVED = ['#projects', '#jobs', '#about', '#contact'];
+
+/** The game is the front door. Everything to read is on /profile/. */
+const IndexPage = () => {
+  useEffect(() => {
+    const { hash } = window.location;
+    if (MOVED.includes(hash)) {
+      navigate(`/profile/${hash}`, { replace: true });
+    }
+  }, []);
+
+  return (
+    <PortfolioProvider>
+      <Head />
+      <ProfileStyle />
+      <Ride />
+    </PortfolioProvider>
+  );
+};
 
 export default IndexPage;

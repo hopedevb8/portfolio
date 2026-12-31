@@ -270,7 +270,7 @@ const Ride = () => {
           {failed ? (
             <p>
               This page draws a 3D town, and your browser couldn’t start it. Everything in it is on
-              the regular page too.
+              my profile too.
             </p>
           ) : (
             <p>
@@ -284,8 +284,8 @@ const Ride = () => {
                 {ready ? 'Start riding' : 'Loading the town'}
               </button>
             )}
-            <Link className="plain" to="/">
-              See the regular page
+            <Link className="plain" to="/profile/">
+              View my profile
             </Link>
           </div>
         </Intro>
@@ -338,8 +338,8 @@ const Ride = () => {
                 )}
               </svg>
             </button>
-            <Link className="tool" to="/">
-              Exit
+            <Link className="tool" to="/profile/">
+              Profile
             </Link>
           </div>
 
