@@ -5,6 +5,7 @@ import { useRoad, useWork } from '../profile/data';
 import Panel from './Panel';
 import TownMap from './TownMap';
 import Touch from './Touch';
+import { Icon } from './icons';
 import { Hud, Intro, Stage } from './styles';
 
 const read = (key, fallback) => {
@@ -41,16 +42,25 @@ const SKIES = {
   ],
 };
 
+// What Enter does at each kind of place
 const ACTIONS = {
-  job: 'Read the milestone',
-  about: 'Stop for coffee',
+  job: 'Read this stone',
+  about: 'Stop for a coffee',
   skills: 'Look at the boats',
-  contact: 'Write to me',
-  race: 'Race to the mountain top',
-  bowling: 'Set the pins up',
+  contact: 'Go in',
+  race: 'Start the race',
+  bowling: 'Set up the pins',
   lantern: 'Let the lanterns go',
   bell: 'Ring the bell',
 };
+
+const KEYS = [
+  [['W', 'A', 'S', 'D'], 'Ride (or arrow keys)'],
+  [['Shift'], 'Go faster'],
+  [['Space'], 'Brake'],
+  [['H'], 'Horn'],
+  [['R'], 'Back to the gate'],
+];
 
 const Ride = () => {
   const { portfolio } = usePortfolio();
@@ -123,21 +133,20 @@ const Ride = () => {
               setDelivered(keysDone);
               save('ride-delivered', keysDone);
               if (keysDone.length === keys.length) {
-                say('That was the last parcel. Every project delivered.');
+                say('That was the last parcel. All delivered.');
               }
             },
-            splash: () => say('Into the river. Back on the road in a second.'),
+            splash: () => say('Splash! You’ll be back on the road in a second.'),
             goal: () => say('Goal!'),
-            train: () => say('The train does not stop for parcels.'),
-            pins: (hit, all) =>
-              say(hit === all ? 'Strike! All ten down.' : `${hit} of ${all} pins down.`),
+            train: () => say('Careful, the train won’t stop.'),
+            pins: (hit, all) => say(hit === all ? 'Strike!' : `${hit} of ${all} pins down`),
             treat: (ids, all) => {
               setTreats(ids);
               save('ride-treats', ids);
               say(
                 ids.length === all
-                  ? 'You found every bánh mì in town.'
-                  : `Bánh mì found: ${ids.length} of ${all}.`,
+                  ? 'That’s every bánh mì in town.'
+                  : `Bánh mì ${ids.length} of ${all}`,
               );
             },
             race: setRace,
@@ -148,14 +157,14 @@ const Ride = () => {
               }
               say(
                 best && time >= best
-                  ? `Heaven’s Gate in ${clock(time)}. Your best is ${clock(best)}.`
-                  : `Heaven’s Gate in ${clock(time)}. A new best!`,
+                  ? `Finished in ${clock(time)}. Your best is ${clock(best)}.`
+                  : `Finished in ${clock(time)}, your best so far.`,
               );
             },
             act: place => {
               setHelp(false);
               if (place.type === 'race') {
-                say('Follow the yellow arches to the top.');
+                say('Follow the yellow arches up the mountain.');
               }
             },
           },
@@ -253,11 +262,11 @@ const Ride = () => {
 
   const ready = Boolean(data);
   const total = data ? data.projects.length : 0;
-  const label = place => {
+  const action = place => {
     if (place.type !== 'project') {
       return ACTIONS[place.type];
     }
-    return delivered.includes(place.id) ? `Open ${place.title}` : `Deliver to ${place.title}`;
+    return delivered.includes(place.id) ? 'See the project' : 'Deliver the parcel';
   };
 
   return (
@@ -267,25 +276,28 @@ const Ride = () => {
       {!playing && (
         <Intro>
           <h1>{portfolio.profile?.name}</h1>
+          <p className="role">
+            {[portfolio.profile?.role, portfolio.profile?.location].filter(Boolean).join(', ')}
+          </p>
           {failed ? (
             <p>
-              This page draws a 3D town, and your browser couldn’t start it. Everything in it is on
-              my profile too.
+              Your browser can’t run the 3D town on this page. My projects and contact details are
+              all on my profile.
             </p>
           ) : (
             <p>
-              I’m a {String(portfolio.profile?.role || '').toLowerCase()} in Vietnam. Every parcel
-              on this bike is a project I worked on. Ride into town and deliver them.
+              The parcels on the bike are projects I’ve worked on. Ride around town, drop each one
+              at its door and see what’s inside.
             </p>
           )}
           <div className="go">
             {!failed && (
               <button className="ride" type="button" onClick={ride} disabled={!ready}>
-                {ready ? 'Start riding' : 'Loading the town'}
+                {ready ? 'Start riding' : 'Loading'}
               </button>
             )}
             <Link className="plain" to="/profile/">
-              View my profile
+              Go to my profile
             </Link>
           </div>
         </Intro>
@@ -293,22 +305,24 @@ const Ride = () => {
 
       {playing && (
         <Hud className={touch ? 'touch' : ''}>
-          <div className="plate" aria-live="polite">
-            <b>
-              {delivered.length}/{total}
-            </b>
-            <span>delivered</span>
+          <div className="count">
+            <div className="plate" aria-live="polite">
+              <span>Delivered</span>
+              <b>
+                {delivered.length}/{total}
+              </b>
+            </div>
             {treats.length > 0 && (
-              <i>
-                {treats.length}/{world.current.treats} bánh mì
-              </i>
+              <p>
+                Bánh mì {treats.length}/{world.current.treats}
+              </p>
+            )}
+            {delivered.length === total && total > 0 && (
+              <button className="again" type="button" onClick={again}>
+                Load up again
+              </button>
             )}
           </div>
-          {delivered.length === total && total > 0 && (
-            <button className="tool again" type="button" onClick={again}>
-              Load up again
-            </button>
-          )}
           <div className="tools">
             <button className="tool" type="button" onClick={() => setMap(true)}>
               Map
@@ -319,9 +333,7 @@ const Ride = () => {
               onClick={changeSky}
               aria-label={`Change to ${nextSky}`}
               title={`Change to ${nextSky}`}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={SKIES[sky][1]} />
-              </svg>
+              <Icon d={SKIES[sky][1]} />
             </button>
             <button
               className="tool icon"
@@ -329,14 +341,13 @@ const Ride = () => {
               onClick={toggleSound}
               aria-label={sound ? 'Turn sound off' : 'Turn sound on'}
               title={sound ? 'Turn sound off' : 'Turn sound on'}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" />
-                {sound ? (
-                  <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
-                ) : (
-                  <path d="m16 9.5 5 5M21 9.5l-5 5" />
-                )}
-              </svg>
+              <Icon
+                d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z${
+                  sound
+                    ? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11'
+                    : 'M16 9.5l5 5M21 9.5l-5 5'
+                }`}
+              />
             </button>
             <Link className="tool" to="/profile/">
               Profile
@@ -358,22 +369,25 @@ const Ride = () => {
           )}
           {help && !touch && (
             <dl className="keys">
-              <dt>W A S D or arrows</dt>
-              <dd>Ride</dd>
-              <dt>Shift</dt>
-              <dd>Boost</dd>
-              <dt>Space</dt>
-              <dd>Brake and slide</dd>
-              <dt>H</dt>
-              <dd>Horn</dd>
-              <dt>R</dt>
-              <dd>Back to the gate</dd>
+              {KEYS.map(([keys, what]) => (
+                <div key={what}>
+                  <dt>
+                    {keys.map(key => (
+                      <kbd key={key}>{key}</kbd>
+                    ))}
+                  </dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
             </dl>
           )}
           {near && !race && !open && !map && (
             <button className="prompt" type="button" onClick={() => world.current.interact()}>
               {!touch && <kbd>Enter</kbd>}
-              {label(near)}
+              <span>
+                <b>{action(near)}</b>
+                {near.title}
+              </span>
             </button>
           )}
           {touch && world.current && <Touch world={world.current} />}

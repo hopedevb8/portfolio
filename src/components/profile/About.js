@@ -4,18 +4,9 @@ import styled from 'styled-components';
 import { usePortfolio } from '../../context/portfolio';
 import { wrap } from './styles';
 
-// Painted shop-sign colours, each with text that stays readable on it
-const SIGNS = [
-  ['#cf3a24', '#fff'],
-  ['#fbbc2a', '#10192f'],
-  ['#146052', '#fff'],
-  ['#5be2d4', '#10192f'],
-  ['#10192f', '#fbbc2a'],
-];
-
 const Section = styled.section`
-  background: var(--leaf);
-  color: var(--paper);
+  background: var(--sign);
+  color: #fff;
 
   .inner {
     ${wrap};
@@ -27,34 +18,33 @@ const Section = styled.section`
   }
 
   .photo {
-    border: 10px solid var(--paper);
-    border-radius: 6px;
+    border: 8px solid #fff;
+    border-radius: 8px;
     overflow: hidden;
   }
 
   .text p {
     max-width: 60ch;
-    margin-top: 18px;
+    margin-top: 16px;
     font-size: 1.125rem;
   }
 
   .skills {
-    margin-top: 36px;
-    font-weight: 600;
+    margin-top: 32px;
   }
 
   ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0 24px;
+    margin-top: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.4);
   }
 
   li {
-    padding: 9px 14px 8px;
-    border: 2px solid var(--paper);
-    border-radius: 4px;
-    font: 400 1rem/1.2 var(--display);
+    padding: 9px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.4);
+    font-weight: 600;
   }
 
   @media (max-width: 760px) {
@@ -89,14 +79,9 @@ const About = () => {
           ))}
           <h3 className="skills">{about.skillsIntro}</h3>
           <ul>
-            {(about.skills || []).map((skill, i) => {
-              const [background, color] = SIGNS[i % SIGNS.length];
-              return (
-                <li key={skill} style={{ background, color }}>
-                  {skill}
-                </li>
-              );
-            })}
+            {(about.skills || []).map(skill => (
+              <li key={skill}>{skill}</li>
+            ))}
           </ul>
         </div>
       </div>

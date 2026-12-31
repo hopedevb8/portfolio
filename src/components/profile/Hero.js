@@ -37,7 +37,6 @@ const Section = styled.section`
   }
 
   .hello {
-    font-weight: 600;
     font-size: 1.25rem;
   }
 
@@ -47,9 +46,11 @@ const Section = styled.section`
   }
 
   .line {
-    margin-bottom: 18px;
-    font: 400 clamp(1.35rem, 2.6vw, 2.1rem) / 1.15 var(--display);
-    color: var(--red);
+    margin-bottom: 14px;
+    font-size: clamp(1.25rem, 2vw, 1.6rem);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
   }
 
   .intro {
@@ -74,6 +75,7 @@ const Section = styled.section`
 
   .ride {
     ${button};
+    border-color: var(--yellow);
     background: var(--yellow);
   }
 
@@ -124,18 +126,18 @@ const Hero = () => {
           </h1>
           <p className="line">{hero.subheadline}</p>
           <p className="intro">
-            {hero.description} Everything on the bike is a project I worked on. Pick a parcel to
-            open it.
+            {hero.description} Each parcel on the bike is one of my projects, so pick one to jump to
+            it.
           </p>
           <div className="actions">
             <a className="mail" href={`mailto:${portfolio.profile?.email}`}>
               {hero.ctaLabel}
             </a>
             <Link className="cv" to="/cv/">
-              View my CV
+              Read my CV
             </Link>
             <Link className="ride" to="/">
-              Ride the bike in 3D
+              Ride this bike
             </Link>
           </div>
         </div>

@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import '@fontsource/bungee/400.css';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/be-vietnam-pro/700.css';
 import { Head } from '@components';
 import { PortfolioProvider, usePortfolio } from '../../context/portfolio';
 import ProfileStyle, { wrap } from './styles';
@@ -57,11 +58,12 @@ const Bar = styled.header`
 
   /* A Vietnamese motorbike plate */
   .plate {
-    min-height: 40px;
-    padding: 0 12px;
-    border: 2px solid var(--ink);
-    border-radius: 5px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 3px solid #fff;
+    border-radius: 7px;
     background: #fff;
+    box-shadow: inset 0 0 0 1.5px var(--ink);
     font: 400 1.05rem/1 var(--display);
     white-space: nowrap;
   }
@@ -145,14 +147,14 @@ const Nav = () => {
 
 const Footer = () => {
   const { portfolio } = usePortfolio();
-  const { name, location } = portfolio.profile || {};
+  const { name, location, email } = portfolio.profile || {};
   return (
     <Foot>
       <div>
         <span>
           {name}, {location}
         </span>
-        <span>Designed and built by me.</span>
+        <a href={`mailto:${email}`}>{email}</a>
       </div>
     </Foot>
   );

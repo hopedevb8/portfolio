@@ -701,6 +701,8 @@ export const createWorld = async ({
       v: toV(bike.state.pos.z),
       h: bike.state.heading,
     }),
+    mapRatio: WORLD_D / WORLD_W,
+    spot: ({ x, z }) => ({ u: toU(x), v: toV(z) }),
     drawMap(target) {
       const W = 820;
       const H = Math.round((W * WORLD_D) / WORLD_W);

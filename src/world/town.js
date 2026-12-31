@@ -33,8 +33,8 @@ const SIGN_COLORS = [
   { bg: '#146052', fg: '#ffe08a' },
   { bg: '#16203a', fg: '#fbbc2a' },
   { bg: '#fbbc2a', fg: '#16203a' },
-  { bg: '#2b5fa8', fg: '#ffffff' },
-  { bg: '#fdf9ee', fg: '#cf3a24' },
+  { bg: '#17509e', fg: '#ffffff' },
+  { bg: '#ffffff', fg: '#cf3a24' },
 ];
 const TILE = '#c9563a';
 const TILE_DARK = '#a8432c';
@@ -487,6 +487,7 @@ const buildMilestones = (signs, colliders, props, jobs) =>
     });
     signs.add({
       text: 'KM',
+      res: 2,
       w: 1.5,
       h: 0.8,
       fg: '#ffffff',
@@ -496,6 +497,7 @@ const buildMilestones = (signs, colliders, props, jobs) =>
     signs.add({
       text: start,
       sub: company,
+      res: 2,
       w: 2.4,
       h: 1.7,
       fg: '#16203a',
@@ -571,6 +573,7 @@ const buildCafe = (b, signs, colliders, clusters, props, lamps) => {
   });
   signs.add({
     text: 'CÀ PHÊ',
+    res: 2,
     w: 3,
     h: 0.72,
     bg: '#fbbc2a',
@@ -632,8 +635,9 @@ const buildPost = (b, signs, colliders, props) => {
     sub: 'Post office',
     w: 4.6,
     h: 1.25,
-    bg: '#146052',
-    fg: '#ffe08a',
+    bg: '#17509e',
+    fg: '#ffffff',
+    border: '#ffffff',
     position: [x, 4.2, z - 0.2],
   });
   colliders.push({ x, z: z - 3.4, hx: 7.1, hz: 3 });
@@ -669,11 +673,12 @@ const buildDock = (b, signs, colliders, props, lamps) => {
     sub: 'Floating market',
     w: 5.3,
     h: 1.25,
-    bg: '#2b5fa8',
+    bg: '#17509e',
     fg: '#ffffff',
+    border: '#ffffff',
     position: [x, 3.2, DOCK.z + 4.95],
   });
-  b.box('#24508e', 5.5, 1.4, 0.12, x, 2.5, DOCK.z + 4.85, { ao: 1 });
+  b.box('#0f3b78', 5.5, 1.4, 0.12, x, 2.5, DOCK.z + 4.85, { ao: 1 });
   [1, -1].forEach(s => colliders.push({ x: x + s * 2.75, z: DOCK.z + 4.8, r: 0.18 }));
   lampPost(props, lamps, x - 4.4, DOCK.z + 5.6, 1);
 };
@@ -954,6 +959,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     });
     signs.add({
       text: project.title,
+      number: String(i + 1),
       w: 7.3,
       h: 1.24,
       ...color,
