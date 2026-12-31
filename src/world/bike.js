@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Builder } from './builder';
 import { groundHeight } from './layout';
 import { angleDiff, clamp, damp, lerp } from './util';
@@ -270,22 +271,35 @@ export const parcelMesh = (index, materials) => {
   return b.build(materials);
 };
 
-export const createBike = (scene, materials, colliders) => {
+export const createBike = (scene, renderer, materials, colliders) => {
   const root = new THREE.Group();
   const tilt = new THREE.Group(); // leans about the tyres
   const model = new THREE.Group();
   model.scale.setScalar(SCALE);
   root.add(tilt);
   tilt.add(model);
-  model.add(buildFrame(materials));
+  // Paint and chrome, so the bike shines where everything around it is matt
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+  pmrem.dispose();
+  const gloss = {
+    ...materials,
+    solid: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.34,
+      metalness: 0.08,
+      envMap: room,
+    }),
+  };
+  model.add(buildFrame(gloss));
 
   const front = new THREE.Group();
   const PIVOT = Z(150);
   front.position.z = PIVOT;
-  const frontBody = buildFront(materials);
+  const frontBody = buildFront(gloss);
   frontBody.position.z = -PIVOT;
   front.add(frontBody);
-  const wheels = [wheel(materials), wheel(materials)];
+  const wheels = [wheel(gloss), wheel(gloss)];
   wheels[0].position.set(0, 0.239, Z(128) - PIVOT);
   front.add(wheels[0]);
   wheels[1].position.set(0, 0.239, Z(404));
@@ -455,6 +469,15 @@ export const createBike = (scene, materials, colliders) => {
     }
 
     // The pile lags behind whatever the bike does
+    // Hills pull
+    if (s.grounded) {
+      const rise =
+        groundHeight(s.pos.x + forward.x * 0.7, s.pos.z + forward.z * 0.7) -
+        groundHeight(s.pos.x - forward.x * 0.7, s.pos.z - forward.z * 0.7);
+      const pull = clamp(rise / 1.4, -0.8, 0.8) * 8 * dt;
+      s.vel.x -= forward.x * pull;
+      s.vel.z -= forward.z * pull;
+    }
     const push = -s.steer * vf * 0.012;
     s.swayV += ((push - s.sway) * 60 - s.swayV * 4.2) * dt;
     s.sway += s.swayV * dt;
@@ -537,6 +560,7 @@ export const createBike = (scene, materials, colliders) => {
       front.rotation.y = s.steer * lerp(0.5, 0.2, clamp(Math.abs(s.speed) / 16));
       wheels.forEach(w => (w.rotation.x += (s.speed * dt) / (0.24 * SCALE)));
       lamp.intensity = night * 120;
+      gloss.solid.envMapIntensity = 0.75 - night * 0.5;
       layoutStack();
     },
   };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const COUNT = 320;
+const COUNT = 760;
 const PARTY = ['#fbbc2a', '#cf3a24', '#5be2d4', '#ffffff', '#ff8fa8'];
 
 /** One pool of little squares for dust, splashes, confetti and fireworks. */
@@ -39,7 +39,42 @@ export const createFx = scene => {
   const r = n => (Math.random() - 0.5) * n;
   const pick = () => PARTY[Math.floor(Math.random() * PARTY.length)];
 
+  const hot = new THREE.Color();
   return {
+    fire(x, y, z) {
+      for (let i = 0; i < 5; i++) {
+        const k = Math.random();
+        emit(
+          x,
+          y,
+          z,
+          9 + k * 5,
+          0.6 + r(2.4),
+          3.4 + r(2.6),
+          '#fff',
+          0.75 + k * 0.45,
+          2.6 + k * 2.6,
+          -3.5,
+          1,
+        );
+        hot.set(['#ffd34d', '#ff8a2a', '#ff4a1c'][Math.floor(k * 3)]).multiplyScalar(2.6);
+        mesh.setColorAt((next + COUNT - 1) % COUNT, hot);
+      }
+    },
+    smoke: (x, y, z) =>
+      emit(
+        x + r(0.2),
+        y,
+        z + r(0.2),
+        0.5 + r(0.3),
+        1.3,
+        r(0.3),
+        '#e6e3ea',
+        2.6,
+        2 + Math.random(),
+        -0.1,
+        0.2,
+      ),
     dust: (p, hex) =>
       emit(
         p.x + r(0.4),

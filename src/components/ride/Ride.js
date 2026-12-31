@@ -7,21 +7,38 @@ import TownMap from './TownMap';
 import Touch from './Touch';
 import { Hud, Intro, Stage } from './styles';
 
-const STORE = 'ride-delivered';
-const readDelivered = () => {
+const read = (key, fallback) => {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(STORE));
-    return Array.isArray(saved) ? saved : [];
+    return JSON.parse(window.localStorage.getItem(key)) || fallback;
   } catch (error) {
-    return [];
+    return fallback;
   }
 };
-const saveDelivered = keys => {
+const save = (key, value) => {
   try {
-    window.localStorage.setItem(STORE, JSON.stringify(keys));
+    window.localStorage.setItem(key, JSON.stringify(value));
   } catch (error) {
     // Private windows may refuse; the ride just won't be remembered
   }
+};
+const list = value => (Array.isArray(value) ? value : []);
+const clock = time => `${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}`;
+
+// Each sky, the one the button changes to, and its icon
+const SKIES = {
+  day: [
+    'sunset',
+    'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  ],
+  sunset: [
+    'night',
+    'M3 17h18M6 21h12M7 17a5 5 0 0 1 10 0M12 5v3M4.5 9.5l1.8 1.8M19.5 9.5l-1.8 1.8',
+  ],
+  night: ['rain', 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z'],
+  rain: [
+    'day',
+    'M7 14a4 4 0 0 1 .4-8 5.5 5.5 0 0 1 10.4 1.6A3.3 3.3 0 0 1 17.5 14H7ZM8 17l-1 3M12.5 17l-1 3M17 17l-1 3',
+  ],
 };
 
 const ACTIONS = {
@@ -29,6 +46,10 @@ const ACTIONS = {
   about: 'Stop for coffee',
   skills: 'Look at the boats',
   contact: 'Write to me',
+  race: 'Race to the mountain top',
+  bowling: 'Set the pins up',
+  lantern: 'Let the lanterns go',
+  bell: 'Ring the bell',
 };
 
 const Ride = () => {
@@ -53,7 +74,9 @@ const Ride = () => {
   const [open, setOpen] = useState(null);
   const [map, setMap] = useState(false);
   const [delivered, setDelivered] = useState([]);
-  const [night, setNight] = useState(false);
+  const [sky, setSky] = useState('day');
+  const [treats, setTreats] = useState([]);
+  const [race, setRace] = useState(null);
   const [sound, setSound] = useState(true);
   const [touch, setTouch] = useState(false);
   const [help, setHelp] = useState(true);
@@ -82,11 +105,12 @@ const Ride = () => {
         }
         const snapshot = latest.current;
         const keys = snapshot.projects.map(project => project.key);
-        const saved = readDelivered().filter(key => keys.includes(key));
+        const saved = list(read('ride-delivered')).filter(key => keys.includes(key));
         const made = await createWorld({
           canvas: canvas.current,
           data: snapshot,
           delivered: saved,
+          treats: list(read('ride-treats')),
           small: coarse || window.innerWidth < 760,
           reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           on: {
@@ -95,15 +119,45 @@ const Ride = () => {
               setOpen(place);
               setHelp(false);
             },
-            deliver: (key, list) => {
-              setDelivered(list);
-              saveDelivered(list);
-              if (list.length === keys.length) {
+            deliver: (key, keysDone) => {
+              setDelivered(keysDone);
+              save('ride-delivered', keysDone);
+              if (keysDone.length === keys.length) {
                 say('That was the last parcel. Every project delivered.');
               }
             },
             splash: () => say('Into the river. Back on the road in a second.'),
             goal: () => say('Goal!'),
+            train: () => say('The train does not stop for parcels.'),
+            pins: (hit, all) =>
+              say(hit === all ? 'Strike! All ten down.' : `${hit} of ${all} pins down.`),
+            treat: (ids, all) => {
+              setTreats(ids);
+              save('ride-treats', ids);
+              say(
+                ids.length === all
+                  ? 'You found every bánh mì in town.'
+                  : `Bánh mì found: ${ids.length} of ${all}.`,
+              );
+            },
+            race: setRace,
+            finish: time => {
+              const best = read('ride-best', 0);
+              if (!best || time < best) {
+                save('ride-best', time);
+              }
+              say(
+                best && time >= best
+                  ? `Heaven’s Gate in ${clock(time)}. Your best is ${clock(best)}.`
+                  : `Heaven’s Gate in ${clock(time)}. A new best!`,
+              );
+            },
+            act: place => {
+              setHelp(false);
+              if (place.type === 'race') {
+                say('Follow the yellow arches to the top.');
+              }
+            },
           },
         });
         if (gone) {
@@ -115,7 +169,8 @@ const Ride = () => {
           window.ride = made;
         }
         setDelivered(saved);
-        setNight(made.isNight());
+        setSky(made.sky());
+        setTreats(list(read('ride-treats')));
         setData(snapshot);
       } catch (error) {
         console.error(error);
@@ -174,9 +229,10 @@ const Ride = () => {
       document.activeElement.blur();
     }
   };
-  const toggleNight = event => {
-    world.current.setNight(!night);
-    setNight(!night);
+  const [nextSky] = SKIES[sky];
+  const changeSky = event => {
+    world.current.setSky(nextSky);
+    setSky(nextSky);
     event.currentTarget.blur();
   };
   const toggleSound = event => {
@@ -191,7 +247,7 @@ const Ride = () => {
   const again = () => {
     world.current.reload();
     setDelivered([]);
-    saveDelivered([]);
+    save('ride-delivered', []);
     setOpen(null);
   };
 
@@ -242,6 +298,11 @@ const Ride = () => {
               {delivered.length}/{total}
             </b>
             <span>delivered</span>
+            {treats.length > 0 && (
+              <i>
+                {treats.length}/{world.current.treats} bánh mì
+              </i>
+            )}
           </div>
           {delivered.length === total && total > 0 && (
             <button className="tool again" type="button" onClick={again}>
@@ -255,15 +316,11 @@ const Ride = () => {
             <button
               className="tool icon"
               type="button"
-              onClick={toggleNight}
-              aria-label={night ? 'Switch to day' : 'Switch to night'}
-              title={night ? 'Switch to day' : 'Switch to night'}>
+              onClick={changeSky}
+              aria-label={`Change to ${nextSky}`}
+              title={`Change to ${nextSky}`}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                {night ? (
-                  <path d="M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-                ) : (
-                  <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
-                )}
+                <path d={SKIES[sky][1]} />
               </svg>
             </button>
             <button
@@ -286,6 +343,14 @@ const Ride = () => {
             </Link>
           </div>
 
+          {race && (
+            <div className="race">
+              <b>{clock(race.time)}</b>
+              <span>
+                Arch {race.gate + 1} of {race.gates}
+              </span>
+            </div>
+          )}
           {note && (
             <p className="note" role="status">
               {note}
@@ -305,7 +370,7 @@ const Ride = () => {
               <dd>Back to the gate</dd>
             </dl>
           )}
-          {near && !open && !map && (
+          {near && !race && !open && !map && (
             <button className="prompt" type="button" onClick={() => world.current.interact()}>
               {!touch && <kbd>Enter</kbd>}
               {label(near)}

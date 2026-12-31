@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GLSL_NOISE } from './util';
 
 const color = new THREE.Color();
 const euler = new THREE.Euler();
@@ -137,8 +138,27 @@ export class Builder {
   }
 
   /** Everything added so far as a group with one mesh per material. */
-  build(materials) {
+  build(materials, cell = 0) {
     const group = new THREE.Group();
+    if (cell) {
+      // Cut into squares of the map, so the camera and the sun skip what they can't see
+      const cells = new Map();
+      Object.keys(this.parts).forEach(kind =>
+        this.parts[kind].forEach(g => {
+          g.computeBoundingBox();
+          const { min, max } = g.boundingBox;
+          const key = `${Math.floor((min.x + max.x) / 2 / cell)},${Math.floor(
+            (min.z + max.z) / 2 / cell,
+          )}`;
+          if (!cells.has(key)) {
+            cells.set(key, new Builder());
+          }
+          cells.get(key).parts[kind].push(g);
+        }),
+      );
+      cells.forEach(part => group.add(...part.build(materials).children));
+      return group;
+    }
     ['solid', 'glow', 'leaf'].forEach(kind => {
       const g = this.geometry(kind);
       if (g) {
@@ -154,6 +174,21 @@ export class Builder {
 
 export const createMaterials = shared => {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Weathering: paint, plaster and wood are never one flat colour
+  solid.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRaw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRaw = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRaw;\n${GLSL_NOISE}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float stain = vnoise(vec2(vRaw.x + vRaw.z, vRaw.y * 0.45) * 1.6);
+float grain = vnoise(vec2(vRaw.x - vRaw.z, vRaw.y) * 9.0);
+diffuseColor.rgb *= 0.88 + stain * 0.16 + grain * 0.07;`,
+      );
+  };
   const glow = new THREE.MeshLambertMaterial({ vertexColors: true });
   glow.onBeforeCompile = shader => {
     shader.uniforms.uNight = shared.night;

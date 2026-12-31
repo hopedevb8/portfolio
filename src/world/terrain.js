@@ -12,13 +12,25 @@ import {
   WATER_Y,
   WORLD_D,
   WORLD_W,
+  WORLD_X0,
+  WORLD_Z0,
+  BOWLING,
+  FAIR,
+  GRID_D,
+  GRID_W,
+  LIGHTHOUSE,
+  PAGODA,
+  SUMMIT,
+  heightGrid,
+  RAIL_Z,
   landHeight,
+  terraceAt,
   toU,
   toV,
 } from './layout';
-import { GLSL_NOISE, clamp, makeRng } from './util';
+import { GLSL_NOISE, makeRng } from './util';
 
-const PX = 10; // mask pixels per world unit
+const PX = 8; // mask pixels per world unit
 const MASK_W = WORLD_W * PX;
 const MASK_H = WORLD_D * PX;
 
@@ -36,8 +48,8 @@ const paintMask = () => {
   ctx.globalCompositeOperation = 'lighten';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const X = x => (x + WORLD_W / 2) * PX;
-  const Z = z => (z + WORLD_D / 2) * PX;
+  const X = x => (x - WORLD_X0) * PX;
+  const Z = z => (z - WORLD_Z0) * PX;
   const STEPS = 10;
   const SOFT = 1.2;
   const channel = (c, v) => {
@@ -98,30 +110,66 @@ const paintMask = () => {
   rect('b', POST.x, POST.z - 1.5, 17, 10, 1);
   circle('r', -66, 38, 4.4);
   rect('b', PITCH.x, PITCH.z, PITCH.w, PITCH.d, 1.4);
+  circle('b', FAIR.x, FAIR.z, 19);
+  circle('b', -124, -6, 6);
+  circle('b', SUMMIT.x, SUMMIT.z, 6.6);
+  circle('b', PAGODA.x, PAGODA.z, 8.4);
+  circle('b', LIGHTHOUSE.x, LIGHTHOUSE.z, 4);
+  circle('b', 151, 7, 6.5);
+  rect('b', BOWLING.x, BOWLING.z, BOWLING.w + 3, BOWLING.d + 4, 1);
+
+  // Rice on the mountain, painted small and scaled up so its edges stay soft
+  const terraces = document.createElement('canvas');
+  terraces.width = WORLD_W;
+  terraces.height = WORLD_D;
+  const small = terraces.getContext('2d');
+  const image = small.createImageData(WORLD_W, WORLD_D);
+  for (let j = 0; j < WORLD_D; j++) {
+    for (let i = 0; i < WORLD_W; i++) {
+      const o = (j * WORLD_W + i) * 4;
+      const near =
+        i < 120 || i > 205 || j > 112 ? 0 : terraceAt(WORLD_X0 + i + 0.5, WORLD_Z0 + j + 0.5);
+      image.data[o + 1] = near * 255;
+      image.data[o + 3] = 255;
+    }
+  }
+  small.putImageData(image, 0, 0);
+  ctx.drawImage(terraces, 0, 0, MASK_W, MASK_H);
   return { canvas, data: ctx.getImageData(0, 0, MASK_W, MASK_H).data };
 };
 
-export const createTerrain = () => {
+/** World position to mask and height map coordinates, for the shaders. */
+const UV = (x, z) =>
+  `vec2((${x} + ${-WORLD_X0}.0) / ${WORLD_W}.0, (${z} + ${-WORLD_Z0}.0) / ${WORLD_D}.0)`;
+
+// Cloud shadows drifting over the land
+const CLOUDS = `float cloudShade(vec2 p, float t){
+  float c = vnoise(p * 0.022 + vec2(t * 0.02, t * 0.008)) * 0.65 + vnoise(p * 0.06 + vec2(t * 0.03, 0.0)) * 0.35;
+  return smoothstep(0.52, 0.72, c);
+}`;
+
+export const createTerrain = shared => {
   const { canvas, data } = paintMask();
   const mask = new THREE.CanvasTexture(canvas);
   mask.flipY = false;
   mask.colorSpace = THREE.NoColorSpace;
   mask.anisotropy = 4;
 
-  // Height baked to a texture, so water and grass can read it on the GPU
-  const HW = 512;
-  const HH = 368;
-  const heights = new Uint8Array(HW * HH);
-  for (let j = 0; j < HH; j++) {
-    for (let i = 0; i < HW; i++) {
-      const h = landHeight(((i + 0.5) / HW - 0.5) * WORLD_W, ((j + 0.5) / HH - 0.5) * WORLD_D);
-      heights[j * HW + i] = Math.round(clamp((h + 2.6) / 2.6) * 255);
-    }
+  // The same heights on the GPU, for the water and the grass
+  const source = heightGrid();
+  const half = new Uint16Array(source.length);
+  for (let i = 0; i < source.length; i++) {
+    half[i] = THREE.DataUtils.toHalfFloat(source[i]);
   }
-  const heightMap = new THREE.DataTexture(heights, HW, HH, THREE.RedFormat);
+  const heightMap = new THREE.DataTexture(
+    half,
+    GRID_W,
+    GRID_D,
+    THREE.RedFormat,
+    THREE.HalfFloatType,
+  );
   heightMap.minFilter = THREE.LinearFilter;
   heightMap.magFilter = THREE.LinearFilter;
-  heightMap.unpackAlignment = 1;
   heightMap.needsUpdate = true;
 
   const sampleMask = (x, z) => {
@@ -131,50 +179,87 @@ export const createTerrain = () => {
     return [data[o] / 255, data[o + 1] / 255, data[o + 2] / 255];
   };
 
-  const geometry = new THREE.PlaneGeometry(WORLD_W, WORLD_D, 250, 180);
-  geometry.rotateX(-Math.PI / 2);
-  const pos = geometry.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, landHeight(pos.getX(i), pos.getZ(i)));
-  }
-  geometry.computeVertexNormals();
+  // Tiles, so whatever is off screen costs nothing. The terraced mountain gets a finer mesh.
+  const TILES_X = 10;
+  const TILES_Z = 6;
+  const tileW = WORLD_W / TILES_X;
+  const tileD = WORLD_D / TILES_Z;
+  const tile = (cx, cz) => {
+    const fine = Math.hypot(cx - SUMMIT.x, cz - SUMMIT.z) < 66;
+    const g = new THREE.PlaneGeometry(tileW, tileD, fine ? 82 : 41, fine ? 80 : 40);
+    g.rotateX(-Math.PI / 2);
+    g.translate(cx, 0, cz);
+    const pos = g.attributes.position;
+    const normal = g.attributes.normal;
+    const n = new THREE.Vector3();
+    let top = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const h = landHeight(x, z);
+      top = Math.max(top, h);
+      pos.setY(i, h);
+      const e = 0.5;
+      n.set(
+        landHeight(x - e, z) - landHeight(x + e, z),
+        2 * e,
+        landHeight(x, z - e) - landHeight(x, z + e),
+      );
+      n.normalize().toArray(normal.array, i * 3);
+    }
+    g.computeBoundingSphere();
+    return top > -2.5 ? g : null;
+  };
 
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = shader => {
     shader.uniforms.uMask = { value: mask };
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWet = shared.wet;
+    shader.uniforms.uSky = shared.sky;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvW = position; vUp = normal.y;',
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vW;
-uniform sampler2D uMask;
+varying vec3 vW; varying float vUp;
+uniform sampler2D uMask; uniform float uTime, uWet; uniform vec3 uSky;
 ${GLSL_NOISE}
+${CLOUDS}
 vec3 hex(int c){ vec3 s = vec3(float((c >> 16) & 255), float((c >> 8) & 255), float(c & 255)) / 255.0; return pow(s, vec3(2.2)); }`,
       )
       .replace(
         '#include <color_fragment>',
         `
-vec2 muv = vec2(vW.x / ${WORLD_W}.0 + 0.5, vW.z / ${WORLD_D}.0 + 0.5);
+vec2 muv = ${UV('vW.x', 'vW.z')};
 vec3 m = texture2D(uMask, muv).rgb;
 float n1 = vnoise(vW.xz * 0.22);
 float n2 = vnoise(vW.xz * 1.9);
 float n3 = vnoise(vW.xz * 7.0);
 float wob = (n2 - 0.5) * 0.16;
-float country = step(12.0, vW.z);
-vec3 col = mix(hex(0x6fa83c), hex(0x93bf46), n1 * 0.75 + n2 * 0.25);
+float country = max(step(12.0, vW.z) * step(abs(vW.x), 95.0), step(vW.z, -54.0));
+float broad = vnoise(vW.xz * 0.05 + 3.0);
+vec3 col = mix(hex(0x4f8a2f), hex(0x86b33c), n1 * 0.6 + n2 * 0.4);
+col = mix(col, hex(0xa9b24a), smoothstep(0.55, 0.85, broad) * 0.6);
+col *= 0.9 + n3 * 0.2;
 // beach
 float sand = 1.0 - smoothstep(-0.42, -0.06, vW.y + wob * 0.5);
 col = mix(col, mix(hex(0xe9c98d), hex(0xf4deb0), n2), sand);
 col = mix(col, hex(0xb9935f), smoothstep(-0.62, -0.95, vW.y));
+col = mix(col, col * 0.82, sand * smoothstep(-0.55, -0.72, vW.y)); // damp sand by the water
 // pavement, tiled
 vec2 tile = abs(fract(vW.xz * 0.8) - 0.5);
 float line = smoothstep(0.455, 0.485, max(tile.x, tile.y));
 vec3 pave = mix(hex(0xe6cfa6), hex(0xdcbf93), hash21(floor(vW.xz * 0.8)) * 0.8);
 pave = mix(pave, hex(0xc4a27a), line * 0.7);
-float isPitch = step(${(PITCH.x - PITCH.w / 2 - 1).toFixed(1)}, vW.x) * step(vW.z, -9.0);
+float isPitch = step(vW.x, 75.0) * step(-36.0, vW.z) * step(${(PITCH.x - PITCH.w / 2 - 1).toFixed(
+          1,
+        )}, vW.x) * step(vW.z, -9.0);
 vec2 pq = abs(vW.xz - vec2(${PITCH.x}.0, ${PITCH.z}.0)) - vec2(${(PITCH.w / 2 - 0.7).toFixed(
           2,
         )}, ${(PITCH.d / 2 - 0.7).toFixed(2)});
@@ -191,6 +276,9 @@ float bund = smoothstep(0.2, 0.32, m.g + wob);
 float wet = smoothstep(0.62, 0.78, m.g + wob * 0.6);
 col = mix(col, hex(0xa9834f), bund);
 col = mix(col, mix(hex(0x5d8f5a), hex(0x86b9a0), n1), wet);
+// the cut faces between terraces, and any other steep ground
+float steep = smoothstep(0.1, 0.32, 1.0 - vUp);
+col = mix(col, mix(hex(0x8a6a3c), hex(0x6f8a3a), n2), steep);
 // roads: laterite in the country, asphalt with a kerb in town
 float edge = m.r + wob * country;
 vec3 dirt = mix(hex(0xc76f3d), hex(0xd98a50), n2 * 0.7 + n3 * 0.3);
@@ -202,11 +290,29 @@ col = mix(col, mix(tar, dirt, country), smoothstep(0.46, 0.54, edge));
 float onA = min(abs(vW.z + 6.0), abs(vW.z + 32.0));
 float dash = (1.0 - smoothstep(0.07, 0.12, onA)) * step(0.5, fract(vW.x * 0.22)) * step(abs(vW.x), 43.0) * step(3.2, abs(vW.x) + step(vW.z, -34.0));
 col = mix(col, hex(0xfbeecb), dash * step(0.9, m.r));
+// worn verges and wheel tracks
+float verge = smoothstep(0.2, 0.42, edge) * (1.0 - smoothstep(0.46, 0.54, edge)) * country;
+col = mix(col, hex(0xb58a4c), verge * 0.7);
+col = mix(col, col * 0.88, country * smoothstep(0.9, 1.0, m.r) * smoothstep(0.35, 0.65, n2) * 0.6);
+col *= 1.0 - cloudShade(vW.xz, uTime) * 0.24;
+// rain darkens the ground and fills the hollows
+float puddle = smoothstep(0.6, 0.72, n1 * 0.82 + n2 * 0.18) * smoothstep(0.5, 0.6, max(m.r, m.b));
+col *= 1.0 - uWet * 0.3;
+col = mix(col, uSky * 0.75, uWet * puddle * 0.5);
 diffuseColor.rgb = col;`,
       );
   };
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
+  const mesh = new THREE.Group();
+  for (let j = 0; j < TILES_Z; j++) {
+    for (let i = 0; i < TILES_X; i++) {
+      const g = tile(WORLD_X0 + (i + 0.5) * tileW, WORLD_Z0 + (j + 0.5) * tileD);
+      if (g) {
+        const part = new THREE.Mesh(g, material);
+        part.receiveShadow = true;
+        mesh.add(part);
+      }
+    }
+  }
   return { mesh, mask, heightMap, sampleMask };
 };
 
@@ -218,6 +324,10 @@ export const createWater = (heightMap, shared) => {
     uDeep: { value: new THREE.Color() },
     uFoam: { value: new THREE.Color() },
     uFogColor: { value: new THREE.Color() },
+    uSky: shared.sky,
+    uSun: shared.sun,
+    uSunDir: shared.sunDir,
+    uWet: shared.wet,
     uFogNear: { value: 60 },
     uFogFar: { value: 140 },
   };
@@ -227,12 +337,12 @@ export const createWater = (heightMap, shared) => {
 void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
     fragmentShader: `varying vec3 vW; varying float vD;
 uniform float uTime, uFogNear, uFogFar; uniform sampler2D uHeight;
-uniform vec3 uShallow, uDeep, uFoam, uFogColor;
+uniform vec3 uShallow, uDeep, uFoam, uFogColor, uSky, uSun, uSunDir; uniform float uWet;
 ${GLSL_NOISE}
 void main(){
-  vec2 uv = vec2(vW.x / ${WORLD_W}.0 + 0.5, vW.z / ${WORLD_D}.0 + 0.5);
+  vec2 uv = ${UV('vW.x', 'vW.z')};
   vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
-  float h = mix(-2.6, texture2D(uHeight, clamp(uv, 0.0, 1.0)).r * 2.6 - 2.6, inside.x * inside.y);
+  float h = mix(-2.6, texture2D(uHeight, clamp(uv, 0.0, 1.0)).r, inside.x * inside.y);
   float depth = ${WATER_Y} - h;
   float n = vnoise(vW.xz * 0.6 + uTime * 0.12);
   vec3 col = mix(uShallow, uDeep, smoothstep(0.1, 1.6, depth + (n - 0.5) * 0.35));
@@ -244,21 +354,38 @@ void main(){
   // long lazy glints
   float g = vnoise(vec2(vW.x * 0.28 + uTime * 0.25, vW.z * 2.1)) * vnoise(vec2(vW.x * 0.11 - uTime * 0.12, vW.z * 0.8 + 7.0));
   foam = max(foam, smoothstep(0.56, 0.6, g) * 0.5);
+  // ripples catch the sky at a low angle and the sun on their crests
+  vec2 e = vec2(0.35, 0.0);
+  vec2 p1 = vW.xz * 0.75 + vec2(uTime * 0.35, uTime * 0.2);
+  vec2 p2 = vW.xz * 1.9 - vec2(uTime * 0.25, uTime * 0.45);
+  float r0 = vnoise(p1) + vnoise(p2) * 0.45;
+  vec3 nrm = normalize(vec3(r0 - vnoise(p1 + e) - vnoise(p2 + e) * 0.45, 1.7, r0 - vnoise(p1 + e.yx) - vnoise(p2 + e.yx) * 0.45));
+  vec3 view = normalize(cameraPosition - vW);
+  float fres = pow(1.0 - max(dot(nrm, view), 0.0), 3.0);
+  col = mix(col, uSky, clamp(fres * 1.5, 0.0, 0.6));
+  float glint = pow(max(dot(nrm, normalize(view + uSunDir)), 0.0), 260.0);
   col = mix(col, uFoam, foam);
+  col += uSun * glint * 1.6;
+  // rings where the rain lands
+  vec2 cell = floor(vW.xz * 1.3);
+  float seed = hash21(cell);
+  float age = fract(uTime * 0.9 + seed * 7.0);
+  float ring = abs(length(fract(vW.xz * 1.3) - 0.5) - age * 0.45);
+  col += (1.0 - smoothstep(0.0, 0.05, ring)) * (1.0 - age) * uWet * 0.22;
   col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vD));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(520, 420), material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1300), material);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = WATER_Y;
   return { mesh, uniforms };
 };
 
 /** A patch of blades that follows the camera; each blade wraps around when it leaves the patch. */
-export const createGrass = (terrain, shared, count) => {
-  const SIZE = 74;
+export const createGrass = (terrain, shared, count, small) => {
+  const SIZE = small ? 66 : 88;
   const rng = makeRng(7);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute(
@@ -292,7 +419,7 @@ export const createGrass = (terrain, shared, count) => {
         `#include <common>
 attribute vec4 aSeed;
 uniform sampler2D uMask, uHeight; uniform float uTime; uniform vec2 uFocus, uRight; uniform vec3 uBike;
-varying float vTip; varying float vRice; varying float vTone;
+varying vec2 vAt; varying float vTip; varying float vRice; varying float vTone;
 ${GLSL_NOISE}`,
       )
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
@@ -302,31 +429,36 @@ ${GLSL_NOISE}`,
 vec2 at = mod(aSeed.xy * ${SIZE}.0 - uFocus, ${SIZE}.0) - ${SIZE / 2}.0;
 vec2 fade2 = smoothstep(${SIZE / 2}.0, ${SIZE / 2 - 7}.0, abs(at));
 at += uFocus;
-vec2 guv = vec2(at.x / ${WORLD_W}.0 + 0.5, at.y / ${WORLD_D}.0 + 0.5);
+vec2 guv = ${UV('at.x', 'at.y')};
 vec3 gm = texture2D(uMask, guv).rgb;
 float gh = texture2D(uHeight, guv).r;
 float rice = smoothstep(0.7, 0.85, gm.g);
 float bare = max(max(gm.r, gm.b), gm.g * (1.0 - rice));
 float patchy = vnoise(at * 0.16);
-float s = (1.0 - smoothstep(0.05, 0.4, bare)) * smoothstep(0.955, 0.995, gh) * fade2.x * fade2.y;
-float tall = mix(mix(0.28, 0.72, patchy) * (0.65 + aSeed.z * 0.6), 0.85 + aSeed.z * 0.3, rice);
+float s = (1.0 - smoothstep(0.05, 0.4, bare)) * smoothstep(-0.16, -0.02, gh) * fade2.x * fade2.y * step(1.75, abs(at.y - ${RAIL_Z.toFixed(
+          1,
+        )}));
+float tall = mix(mix(0.26, 1.05, patchy * patchy) * (0.6 + aSeed.z * 0.75), 0.75 + aSeed.z * 0.3, rice);
 float lean = (aSeed.w - 0.5) * 0.5;
 float gust = vnoise(at * 0.09 + vec2(uTime * 0.55, uTime * 0.2));
 vec2 bend = vec2(0.75, 0.35) * (gust - 0.35) * 0.55 + uRight * lean;
 vec2 away = at - uBike.xz;
-float press = (1.0 - smoothstep(0.5, 1.9, length(away))) * step(uBike.y, 0.8);
+float press = (1.0 - smoothstep(0.5, 1.9, length(away))) * step(abs(uBike.y - gh), 0.9);
 bend += normalize(away + 0.001) * press * 1.1;
 float k = position.y;
-vec3 transformed = vec3(at.x, gh * 2.6 - 2.6, at.y);
-transformed.xz += uRight * position.x * mix(0.3, 0.17, rice) * s;
+vec3 transformed = vec3(at.x, gh, at.y);
+transformed.xz += uRight * position.x * mix(0.27, 0.16, rice) * s;
 transformed.xz += bend * k * tall * s;
 transformed.y += k * tall * s * (1.0 - press * 0.6);
-vTip = k; vRice = rice; vTone = vnoise(at * 0.22) * 0.75 + aSeed.w * 0.35;`,
+vAt = at; vTip = k; vRice = rice; vTone = vnoise(at * 0.22) * 0.75 + aSeed.w * 0.35;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying float vTip; varying float vRice; varying float vTone;',
+        `#include <common>
+varying vec2 vAt; varying float vTip; varying float vRice; varying float vTone; uniform float uTime;
+${GLSL_NOISE}
+${CLOUDS}`,
       )
       // Blades are lit as if they were the ground, whichever way they face
       .replace(
@@ -336,11 +468,13 @@ vTip = k; vRice = rice; vTone = vnoise(at * 0.22) * 0.75 + aSeed.w * 0.35;`,
       .replace(
         '#include <color_fragment>',
         `
-vec3 root = mix(vec3(0.115, 0.32, 0.055), vec3(0.24, 0.45, 0.065), vTone);
-vec3 tip = mix(vec3(0.35, 0.62, 0.09), vec3(0.66, 0.78, 0.13), vTone);
-root = mix(root, vec3(0.12, 0.36, 0.1), vRice);
-tip = mix(tip, mix(vec3(0.5, 0.78, 0.12), vec3(0.9, 0.78, 0.16), vTone), vRice);
-diffuseColor.rgb = mix(root, tip, vTip);`,
+vec3 root = mix(vec3(0.055, 0.19, 0.03), vec3(0.14, 0.29, 0.035), vTone);
+vec3 tip = mix(vec3(0.27, 0.53, 0.07), vec3(0.62, 0.7, 0.13), vTone);
+float broad = vnoise(vAt * 0.05 + 3.0);
+tip = mix(tip, vec3(0.72, 0.66, 0.18), smoothstep(0.55, 0.85, broad) * 0.55);
+root = mix(root, vec3(0.1, 0.27, 0.07), vRice);
+tip = mix(tip, mix(vec3(0.45, 0.72, 0.1), vec3(0.95, 0.74, 0.16), smoothstep(0.35, 0.75, vnoise(vAt * 0.06 + 9.0))), vRice);
+diffuseColor.rgb = mix(root, tip, vTip * vTip * 0.35 + vTip * 0.65) * (1.0 - cloudShade(vAt, uTime) * 0.24);`,
       );
   };
   const mesh = new THREE.Mesh(geometry, material);

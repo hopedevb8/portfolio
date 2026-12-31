@@ -64,6 +64,50 @@ const KINDS = {
       }
     },
   },
+  pin: {
+    mass: 0.42,
+    shape: () => new CANNON.Box(new CANNON.Vec3(0.24, 0.72, 0.24)),
+    y: 0.76,
+    build: b => {
+      b.cyl('#ffffff', 0.2, 0.3, 0.45, 0, -0.72, 0, { ao: 1 });
+      b.cyl('#ffffff', 0.15, 0.2, 0.4, 0, -0.27, 0, { ao: 1 });
+      b.cyl('#e2452f', 0.155, 0.17, 0.14, 0, -0.04, 0, { ao: 1 });
+      b.ball('#ffffff', 0.21, 0, 0.46, 0, { s: [1, 1.2, 1] });
+      b.cyl('#ffffff', 0.14, 0.15, 0.3, 0, 0.1, 0, { ao: 1 });
+    },
+  },
+  bowl: {
+    mass: 5,
+    shape: () => new CANNON.Sphere(0.85),
+    y: 0.9,
+    build: b => {
+      b.ball('#2b3f8f', 0.85, 0, 0, 0, { seg: 26, rings: 18 });
+      b.torus('#5be2d4', 0.845, 0.03, 0, 0, 0, { rx: 1.1 });
+      [
+        [-0.15, 0.1],
+        [0.15, 0.1],
+        [0, -0.18],
+      ].forEach(([x, y]) => b.ball('#0f1838', 0.1, x, y, 0.8, { seg: 8, rings: 6 }));
+    },
+  },
+  beachball: {
+    mass: 0.16,
+    shape: () => new CANNON.Sphere(0.5),
+    y: 0.5,
+    build: b => {
+      const hexes = ['#ffffff', '#e2452f', '#ffffff', '#2f73d0', '#ffffff', '#fbbc2a'];
+      hexes.forEach((hex, i) =>
+        b.add(
+          new THREE.SphereGeometry(0.5, 4, 12, (i / 6) * Math.PI * 2, Math.PI / 3),
+          hex,
+          0,
+          0,
+          0,
+          { ao: 1 },
+        ),
+      );
+    },
+  },
   ball: {
     mass: 0.32,
     shape: () => new CANNON.Sphere(0.75),
@@ -88,7 +132,7 @@ const KINDS = {
 };
 
 /** Loose things that can be knocked about. Instanced for drawing, cannon-es for motion. */
-export const createProps = (scene, materials, list, colliders, onHit) => {
+export const createProps = (scene, materials, list, letters, colliders, onHit) => {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) });
   world.broadphase = new CANNON.SAPBroadphase(world);
   world.allowSleep = true;
@@ -130,32 +174,45 @@ export const createProps = (scene, materials, list, colliders, onHit) => {
   world.addBody(rider);
 
   const dummy = new THREE.Object3D();
-  const groups = Object.keys(KINDS)
+  // Letters of the name each have a shape of their own; everything else shares one per kind
+  const kinds = { ...KINDS };
+  letters.forEach((letter, i) => {
+    kinds[`letter${i}`] = {
+      mass: 1.6,
+      shape: () => new CANNON.Box(new CANNON.Vec3(...letter.half)),
+      y: letter.half[1],
+      build: b => b.add(letter.geometry, '#fff1e4', 0, 0, 0, { ao: 0.86 }),
+    };
+    list.push({ kind: `letter${i}`, x: letter.x, z: letter.z });
+  });
+  const groups = Object.keys(kinds)
     .map(kind => {
       const mine = list.filter(item => item.kind === kind);
       if (!mine.length) {
         return null;
       }
       const b = new Builder();
-      KINDS[kind].build(b);
+      kinds[kind].build(b);
       const mesh = new THREE.InstancedMesh(b.geometry(), materials.solid, mine.length);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       const bodies = mine.map((item, i) => {
         const body = new CANNON.Body({
-          mass: KINDS[kind].mass,
-          shape: KINDS[kind].shape(),
+          mass: kinds[kind].mass,
+          shape: kinds[kind].shape(),
           collisionFilterGroup: THING,
           linearDamping: kind === 'ball' ? 0.25 : 0.12,
           angularDamping: kind === 'ball' ? 0.25 : 0.2,
           sleepSpeedLimit: 0.25,
           sleepTimeLimit: 0.5,
         });
-        body.position.set(item.x, KINDS[kind].y + (item.y || 0), item.z);
+        body.position.set(item.x, kinds[kind].y + (item.y || 0), item.z);
+        body.home = { position: body.position.clone(), quaternion: null };
         body.quaternion.setFromEuler(0, item.ry || 0, 0);
+        body.home.quaternion = body.quaternion.clone();
         body.addEventListener('collide', e => {
-          if (e.body === rider) {
+          if (e.body === rider || kind === 'pin') {
             onHit(Math.abs(e.contact.getImpactVelocityAlongNormal()), kind);
           }
         });
@@ -176,6 +233,18 @@ export const createProps = (scene, materials, list, colliders, onHit) => {
     ballBody.position.set(PITCH.x, 3, PITCH.z);
     ballBody.wakeUp();
   };
+  const pins = groups.find(g => g.kind === 'pin')?.bodies || [];
+  const bowl = groups.find(g => g.kind === 'bowl')?.bodies[0];
+  const up = new CANNON.Vec3(0, 1, 0);
+  const tilted = new CANNON.Vec3();
+  const down = () =>
+    pins.filter(body => {
+      body.quaternion.vmult(up, tilted);
+      return tilted.y < 0.8 || body.position.distanceTo(body.home.position) > 0.9;
+    }).length;
+  let settle = 0;
+  let told = false;
+  let onPins = () => {};
   let goalWait = 0;
   let onGoal = () => {};
 
@@ -210,6 +279,25 @@ export const createProps = (scene, materials, list, colliders, onHit) => {
     set onGoal(fn) {
       onGoal = fn;
     },
+    set onPins(fn) {
+      onPins = fn;
+    },
+    /** Puts things of one kind, or everything whose kind starts that way, back where they began. */
+    reset(...names) {
+      groups
+        .filter(g => names.some(name => g.kind.startsWith(name)))
+        .forEach(g =>
+          g.bodies.forEach(body => {
+            body.velocity.setZero();
+            body.angularVelocity.setZero();
+            body.position.copy(body.home.position);
+            body.quaternion.copy(body.home.quaternion);
+            body.wakeUp();
+          }),
+        );
+      told = false;
+      settle = 0;
+    },
     update(dt, bike) {
       const { pos, vel, heading } = bike.state;
       rider.position.set(pos.x, pos.y, pos.z);
@@ -227,6 +315,14 @@ export const createProps = (scene, materials, list, colliders, onHit) => {
       );
       world.step(1 / 60, dt, 3);
       sync(false);
+      if (bowl && !told) {
+        const hit = down();
+        settle = hit ? settle + dt : 0;
+        if (settle > 2.2) {
+          told = true;
+          onPins(hit, pins.length, bowl.position);
+        }
+      }
       if (ballBody) {
         const p = ballBody.position;
         const line = PITCH.z - PITCH.d / 2 + 0.7;

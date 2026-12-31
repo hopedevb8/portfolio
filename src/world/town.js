@@ -10,6 +10,7 @@ import {
   MILESTONES,
   PITCH,
   POST,
+  RAIL_Z,
   RAMPS,
   SOUTH_ROAD,
   STREET_A,
@@ -19,6 +20,9 @@ import {
   landHeight,
   riverZ,
 } from './layout';
+import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
+import { RACE_START } from './games';
+import { createRegions } from './regions';
 import { makeRng } from './util';
 
 const WALLS = ['#f4b93f', '#7fcdb8', '#ee8263', '#86bfe0', '#f7ead0', '#f0a9a4', '#b9d777'];
@@ -37,7 +41,7 @@ const WOOD = '#9a6a3c';
 const WARM = '#ffd27a';
 
 /** Stepped clay-tile roof, ridge running left to right. `y` is the eave. */
-const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
+export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
   const rows = 6;
   const run = d / 2 / rows;
   const pitch = Math.atan2(h, d / 2);
@@ -66,7 +70,7 @@ const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
   );
 };
 
-const awning = (b, w, y, colors) => {
+export const awning = (b, w, y, colors) => {
   const n = Math.round(w / 0.62);
   for (let i = 0; i < n; i++) {
     b.box(colors[i % 2], w / n + 0.01, 0.07, 1.75, (i + 0.5) * (w / n) - w / 2, y, 0.86, {
@@ -79,7 +83,7 @@ const awning = (b, w, y, colors) => {
   }
 };
 
-const windowUnit = (b, x, y, w, h, shutter) => {
+export const windowUnit = (b, x, y, w, h, shutter) => {
   b.box('#fff7e6', w + 0.2, h + 0.2, 0.1, x, y - 0.1, 0.02, { ao: 1 });
   b.box(WARM, w, h, 0.1, x, y, 0.05, { glow: true, ao: 1 });
   b.box('#fff7e6', 0.07, h, 0.05, x, y, 0.1, { ao: 1 });
@@ -92,7 +96,7 @@ const windowUnit = (b, x, y, w, h, shutter) => {
   });
 };
 
-const pot = (b, x, y, z, hex = '#4f9a3c') => {
+export const pot = (b, x, y, z, hex = '#4f9a3c') => {
   b.cyl('#c0603c', 0.2, 0.14, 0.3, x, y, z, { seg: 10 });
   b.ball(hex, 0.3, x, y + 0.48, z, { seg: 8, rings: 6 });
 };
@@ -332,7 +336,7 @@ const tubeHouse = (b, { w, d, floors, wall, shutter, rng, shop, title }) => {
   return top;
 };
 
-const lampPost = (b, lamps, x, z, dir = 1) => {
+export const lampPost = (b, lamps, x, z, dir = 1) => {
   b.cyl('#2f4a4a', 0.07, 0.11, 3.7, x, 0, z);
   b.tube(
     '#2f4a4a',
@@ -346,140 +350,6 @@ const lampPost = (b, lamps, x, z, dir = 1) => {
   b.cyl('#2f4a4a', 0.09, 0.34, 0.2, x, 3.72, z + dir * 0.95);
   b.ball('#ffdf94', 0.2, x, 3.68, z + dir * 0.95, { glow: true });
   lamps.push([x, z + dir * 0.95, 3.6]);
-};
-
-/** Leaves scattered over a ball, lit as if the ball were solid: soft from far, leafy up close. */
-const leafBall = (rng, count = 120) => {
-  const position = [];
-  const normal = [];
-  const p = new THREE.Vector3();
-  const u = new THREE.Vector3();
-  const v = new THREE.Vector3();
-  for (let i = 0; i < count; i++) {
-    p.randomDirection();
-    p.set(...[0, 1, 2].map(() => rng() * 2 - 1)).normalize();
-    const radius = 0.72 + rng() * 0.32;
-    u.set(rng() - 0.5, rng() - 0.5, rng() - 0.5)
-      .cross(p)
-      .normalize();
-    v.crossVectors(p, u)
-      .addScaledVector(p, (rng() - 0.5) * 1.3)
-      .normalize();
-    const s = 0.2 + rng() * 0.13;
-    const c = p.clone().multiplyScalar(radius);
-    const q = [
-      [-s, 0],
-      [0, -s * 1.5],
-      [s, 0],
-      [0, s * 1.5],
-    ].map(([a, b]) => c.clone().addScaledVector(u, a).addScaledVector(v, b));
-    [0, 1, 2, 0, 2, 3].forEach(k => {
-      position.push(...q[k].toArray());
-      normal.push(...p.toArray());
-    });
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  return g;
-};
-
-const createFoliage = (scene, shared, clusters, rng) => {
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-  const sway = shader => {
-    shader.uniforms.uTime = shared.time;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-float ph = instanceMatrix[3].x * 0.4 + instanceMatrix[3].z * 0.3;
-transformed.x += sin(uTime * 1.3 + ph + position.y * 2.0) * 0.05;
-transformed.z += cos(uTime * 1.1 + ph + position.x * 2.0) * 0.04;`,
-      );
-  };
-  material.onBeforeCompile = shader => {
-    sway(shader);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>',
-      'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;',
-    );
-  };
-  const mesh = new THREE.InstancedMesh(leafBall(rng), material, clusters.length);
-  const o = new THREE.Object3D();
-  const color = new THREE.Color();
-  clusters.forEach(({ x, y, z, r, hex }, i) => {
-    o.position.set(x, y, z);
-    o.rotation.set(rng() * 6, rng() * 6, 0);
-    o.rotation.set(0, rng() * 6, 0);
-    o.scale.set(r, r * 0.82, r);
-    o.updateMatrix();
-    mesh.setMatrixAt(i, o.matrix);
-    mesh.setColorAt(i, color.set(hex).offsetHSL((rng() - 0.5) * 0.02, 0, (rng() - 0.5) * 0.07));
-  });
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-};
-
-const palm = (b, x, z, rng) => {
-  const y0 = landHeight(x, z);
-  const h = 5 + rng() * 2.6;
-  const lean = 0.7 + rng() * 1.2;
-  const a = rng() * Math.PI * 2;
-  const tip = [x + Math.cos(a) * lean, y0 + h, z + Math.sin(a) * lean];
-  b.tube(
-    '#b48a5c',
-    [
-      [x, y0 - 0.2, z],
-      [x + Math.cos(a) * lean * 0.3, y0 + h * 0.5, z + Math.sin(a) * lean * 0.3],
-      tip,
-    ],
-    0.15,
-    { seg: 8, ao: 0.8 },
-  );
-  for (let i = 0; i < 4; i++) {
-    b.ball(
-      '#8a6a2f',
-      0.17,
-      tip[0] + Math.cos(i * 1.6) * 0.24,
-      tip[1] - 0.22,
-      tip[2] + Math.sin(i * 1.6) * 0.24,
-      { seg: 7, rings: 5 },
-    );
-  }
-  const fronds = 10;
-  for (let f = 0; f < fronds; f++) {
-    const dir = (f / fronds) * Math.PI * 2 + rng() * 0.3;
-    const len = 2.5 + rng() * 0.7;
-    const rise = 0.5 + rng() * 0.6;
-    const segs = 7;
-    const pos = [];
-    const at = t => [
-      Math.cos(dir) * len * t,
-      rise * Math.sin(t * 2.1) * 1.1 - t * t * 1.9,
-      Math.sin(dir) * len * t,
-    ];
-    const side = [-Math.sin(dir), 0, Math.cos(dir)];
-    for (let i = 0; i < segs; i++) {
-      const p0 = at(i / segs);
-      const p1 = at((i + 1) / segs);
-      const width = 0.62 * Math.sin(((i + 0.8) / (segs + 0.6)) * Math.PI) + 0.08;
-      [1, -1].forEach(s => {
-        const out = [p1[0] + side[0] * s * width, p1[1] - 0.24, p1[2] + side[2] * s * width];
-        pos.push(...(s > 0 ? [...p0, ...out, ...p1] : [...p0, ...p1, ...out]));
-      });
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const normals = new Float32Array(pos.length);
-    for (let i = 1; i < normals.length; i += 3) {
-      normals[i] = 1;
-    }
-    g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    b.add(g, f % 2 ? '#6fae3c' : '#4f9438', ...tip, { kind: 'leaf', ao: 0.78 });
-  }
 };
 
 const buildGate = (b, signs, colliders, name, role) => {
@@ -521,16 +391,6 @@ const buildGate = (b, signs, colliders, name, role) => {
     border: '#ffe08a',
     position: [0, 6.2, z + 1.12],
     rx: -0.34,
-  });
-  // Name on the ground too, so the first screen always says whose town this is
-  signs.add({
-    text: name,
-    w: 8.4,
-    h: 2.1,
-    fg: '#ffffff',
-    position: [0, 0.045, 41.6],
-    rx: -Math.PI / 2,
-    res: 0.8,
   });
 };
 
@@ -575,17 +435,27 @@ const buildBridge = (b, colliders) => {
 const buildRamps = b =>
   RAMPS.forEach(r => {
     const n = 9;
+    const base = landHeight(r.x, r.z);
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n;
       const y = r.rise * Math.pow(u, 1.4);
       const slope = Math.atan((r.rise * 1.4 * Math.pow(u, 0.4)) / r.len);
       const at = r.z + (u - 0.5) * r.len * r.dir;
-      b.box(i % 2 ? '#fbbc2a' : '#16203a', r.width, 0.12, r.len / n + 0.03, r.x, y - 0.06, at, {
-        rx: -r.dir * slope,
-        ao: 1,
-      });
+      b.box(
+        i % 2 ? '#fbbc2a' : '#16203a',
+        r.width,
+        0.12,
+        r.len / n + 0.03,
+        r.x,
+        base + y - 0.06,
+        at,
+        {
+          rx: -r.dir * slope,
+          ao: 1,
+        },
+      );
       [1, -1].forEach(s =>
-        b.box(WOOD, 0.14, Math.max(0.05, y), 0.14, r.x + s * (r.width / 2 - 0.12), 0, at),
+        b.box(WOOD, 0.14, Math.max(0.05, y), 0.14, r.x + s * (r.width / 2 - 0.12), base, at),
       );
     }
   });
@@ -981,8 +851,8 @@ const createLampPools = (scene, shared, lamps) => {
     lamps.length,
   );
   const o = new THREE.Object3D();
-  lamps.forEach(([x, z, r], i) => {
-    o.position.set(x, 0.07, z);
+  lamps.forEach(([x, z, r, y = 0], i) => {
+    o.position.set(x, y + 0.07, z);
     o.scale.setScalar(r * 2.4);
     o.updateMatrix();
     mesh.setMatrixAt(i, o.matrix);
@@ -991,7 +861,7 @@ const createLampPools = (scene, shared, lamps) => {
   scene.add(mesh);
 };
 
-const buildBuffalo = (b, x, z, ry, colliders) => {
+export const buildBuffalo = (b, x, z, ry, colliders) => {
   b.at(x, 0, z, ry, () => {
     b.add(new THREE.CapsuleGeometry(0.55, 1.1, 4, 12), '#5b5560', 0, 1.1, 0, {
       rx: Math.PI / 2,
@@ -1019,7 +889,7 @@ const buildBuffalo = (b, x, z, ry, colliders) => {
 };
 
 /** Builds everything that doesn't move and returns what the rest of the world needs to know about it. */
-export const createTown = (scene, materials, signs, shared, terrain, data) => {
+export const createTown = (scene, materials, signs, shared, terrain, data, small) => {
   const rng = makeRng(2026);
   const b = new Builder();
   const colliders = [];
@@ -1206,6 +1076,28 @@ export const createTown = (scene, materials, signs, shared, terrain, data) => {
     props.push({ kind: 'stool', x, z, ry: i, color: i % 2 ? '#2f73d0' : '#e2452f' }),
   );
 
+  const { mouth } = createRegions(b, {
+    signs,
+    colliders,
+    places,
+    props,
+    lamps,
+    clusters,
+    rng,
+    clear,
+  });
+  places.push({
+    id: 'race',
+    type: 'race',
+    title: 'Mountain race',
+    x: RACE_START.x,
+    z: STREET_A + 1,
+    hw: 3.2,
+    hd: 3.6,
+    h: RACE_START.h,
+    spawn: RACE_START,
+  });
+
   // Trees wherever there is open grass
   const free = (x, z, gap, tall = 0) => {
     if (landHeight(x, z) < -0.03) {
@@ -1234,71 +1126,97 @@ export const createTown = (scene, materials, signs, shared, terrain, data) => {
       )
     );
   };
-  let planted = 0;
-  for (let tries = 0; tries < 2400 && planted < 74; tries++) {
-    const x = (rng() - 0.5) * 158;
-    const z = -52 + rng() * 100;
-    if (!free(x, z, 1.7, 6.5)) {
+  const spot = () => [-190 + rng() * 385, -160 + rng() * 212];
+  const wild = small ? 170 : 360;
+  for (let tries = 0, planted = 0; tries < 9000 && planted < wild; tries++) {
+    const [x, z] = spot();
+    if (Math.abs(z - RAIL_Z) < 5 || !free(x, z, 1.7, 6)) {
       continue;
     }
     clear.push([x, z]);
     planted += 1;
-    const shore =
-      landHeight(x + 5, z) < -0.3 ||
-      landHeight(x - 5, z) < -0.3 ||
-      landHeight(x, z + 5) < -0.3 ||
-      landHeight(x, z - 5) < -0.3;
-    if (shore || rng() < 0.22) {
-      palm(b, x, z, rng);
-      colliders.push({ x, z, r: 0.28 });
+    const shore = [
+      [5, 0],
+      [-5, 0],
+      [0, 5],
+      [0, -5],
+    ].some(([dx, dz]) => landHeight(x + dx, z + dz) < -0.3);
+    const north = z < -58;
+    const dice = rng();
+    if (x > 108 && rng() < 0.55) {
       continue;
     }
-    const flame = rng() < 0.2; // hoa phượng, the red flame tree
-    const h = 2 + rng() * 1.3;
-    b.cyl('#8a6448', 0.17, 0.28, h, x, 0, z);
-    b.tube(
-      '#8a6448',
-      [
-        [x, h * 0.75, z],
-        [x + 0.8, h + 0.6, z + 0.2],
-      ],
-      0.1,
-    );
-    const greens = ['#5fa23e', '#79b545', '#4b8f45'];
-    const hex = flame ? '#e4472e' : greens[Math.floor(rng() * 3)];
-    const size = flame ? 1.45 : 1.15 + rng() * 0.45;
-    [
-      [0, 0.9, 0],
-      [0.95, 0.55, 0.25],
-      [-0.85, 0.5, 0.4],
-      [0.05, 0.4, -0.85],
-    ].forEach(([dx, dy, dz], k) =>
-      clusters.push({
-        x: x + dx * size,
-        y: h + dy * size,
-        z: z + dz * size,
-        r: size * (k ? 0.85 : 1.05),
-        hex: flame && k === 3 ? '#5fa23e' : hex,
-      }),
-    );
-    colliders.push({ x, z, r: 0.34 });
+    let kind = 'round';
+    if (x > 108 || (shore && !north)) {
+      kind = dice < 0.8 ? 'palm' : 'banana';
+    } else if (north) {
+      kind = dice < 0.42 ? 'pine' : dice < 0.62 ? 'blossom' : dice < 0.78 ? 'bamboo' : 'round';
+    } else if (x < -100) {
+      kind = dice < 0.35 ? 'blossom' : dice < 0.6 ? 'flame' : 'round';
+    } else {
+      kind =
+        dice < 0.14
+          ? 'palm'
+          : dice < 0.3
+          ? 'flame'
+          : dice < 0.42
+          ? 'banana'
+          : dice < 0.52
+          ? 'bamboo'
+          : 'round';
+    }
+    if (kind === 'palm') {
+      palm(b, x, z, rng);
+    } else {
+      tree(b, clusters, x, z, rng, kind);
+    }
+    colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34 });
   }
-  for (let i = 0, tries = 0; i < 46 && tries < 900; tries++) {
-    const x = (rng() - 0.5) * 156;
-    const z = -50 + rng() * 98;
-    if (free(x, z, 0.9)) {
+  for (let i = 0, tries = 0; i < (small ? 70 : 150) && tries < 2500; tries++) {
+    const [x, z] = spot();
+    if (Math.abs(z - RAIL_Z) > 3 && free(x, z, 0.9)) {
       i += 1;
-      const r = 0.5 + rng() * 0.45;
-      clusters.push({ x, y: r * 0.45, z, r, hex: rng() < 0.25 ? '#e2578f' : '#6fae45' });
+      const r = 0.55 + rng() * 0.5;
+      const y = landHeight(x, z);
+      const hex = ['#e2578f', '#6fae45', '#558f3c', '#8dba3f', '#f0a03c'][Math.floor(rng() * 5)];
+      clusters.push({ x, y: y + r * 0.45, z, r, hex });
+      clusters.push({ x: x + r * 0.9, y: y + r * 0.25, z: z + r * 0.4, r: r * 0.62, hex });
     }
   }
+  for (let i = 0, tries = 0; i < (small ? 40 : 95) && tries < 2500; tries++) {
+    const [x, z] = spot();
+    if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
+      i += 1;
+      const size = 0.45 + rng() * rng() * 1.1;
+      rocks(b, x, z, size, rng);
+      colliders.push({ x, z, r: size, h: landHeight(x, z) + size * 0.8 });
+    }
+  }
+  const flowers = [];
+  const petals = ['#ffffff', '#ffd34d', '#ff8fb4', '#c79bff', '#ff7a4a'];
+  for (let tries = 0; tries < 2600 && flowers.length < (small ? 500 : 1700); tries++) {
+    const [x, z] = spot();
+    if (!free(x, z, 0.8)) {
+      continue;
+    }
+    const hex = petals[Math.floor(rng() * petals.length)];
+    for (let k = 0; k < 13; k++) {
+      const [fx, fz] = [x + (rng() - 0.5) * 3.4, z + (rng() - 0.5) * 2.6];
+      const [r, g, p] = terrain.sampleMask(fx, fz);
+      if (r + g + p < 0.1 && landHeight(fx, fz) > -0.05) {
+        flowers.push({ x: fx, z: fz, s: 0.85 + rng() * 0.7, hex });
+      }
+    }
+  }
+  createFlowers(scene, materials.leaf, flowers);
 
-  scene.add(b.build(materials));
-  createFoliage(scene, shared, clusters, rng);
+  scene.add(b.build(materials, 44));
+  createFoliage(scene, shared, clusters, rng, small);
   createLampPools(scene, shared, lamps);
   const boats = createBoats(scene, materials, signs, data.skills);
 
   return {
+    mouth,
     colliders,
     places,
     props,

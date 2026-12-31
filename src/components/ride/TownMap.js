@@ -2,9 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { MapSheet } from './styles';
 
-const WORLD_W = 200;
-const WORLD_D = 144;
-
 const TownMap = ({ world, delivered, onPick, onClose }) => {
   const canvas = useRef(null);
   const card = useRef(null);
@@ -15,8 +12,24 @@ const TownMap = ({ world, delivered, onPick, onClose }) => {
     card.current.focus();
   }, [world]);
 
-  const order = ['project', 'job', 'about', 'skills', 'contact', 'pitch'];
-  const places = [...world.places].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  const group = (title, types) => (
+    <section>
+      <h3>{title}</h3>
+      <ul>
+        {world.places
+          .filter(place => types.includes(place.type))
+          .sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type))
+          .map(place => (
+            <li key={place.id}>
+              <button type="button" onClick={() => onPick(place)}>
+                {place.title}
+                {delivered.includes(place.id) && <span>Delivered</span>}
+              </button>
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
 
   return (
     <MapSheet onClick={event => event.target === event.currentTarget && onClose()}>
@@ -27,34 +40,29 @@ const TownMap = ({ world, delivered, onPick, onClose }) => {
         role="dialog"
         aria-label="Map"
         aria-modal="true">
-        <div className="chart">
-          <canvas ref={canvas} aria-hidden="true" />
-          <i
-            className="you"
-            style={{
-              left: `${(you.x / WORLD_W + 0.5) * 100}%`,
-              top: `${(you.z / WORLD_D + 0.5) * 100}%`,
-              transform: `rotate(${Math.PI - you.h}rad)`,
-            }}
-          />
+        <div className="head">
+          <h2>Jump to</h2>
+          <button className="close" type="button" onClick={onClose}>
+            Close
+          </button>
         </div>
-        <div className="side">
-          <div className="head">
-            <h2>Jump to</h2>
-            <button className="close" type="button" onClick={onClose}>
-              Close
-            </button>
+        <div className="fold">
+          <div className="chart">
+            <canvas ref={canvas} aria-hidden="true" />
+            <i
+              className="you"
+              style={{
+                left: `${you.u * 100}%`,
+                top: `${you.v * 100}%`,
+                transform: `rotate(${Math.PI - you.h}rad)`,
+              }}
+            />
           </div>
-          <ul>
-            {places.map(place => (
-              <li key={place.id}>
-                <button type="button" onClick={() => onPick(place)}>
-                  {place.title}
-                  {delivered.includes(place.id) && <span>Delivered</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {group('Things to do', ['race', 'bowling', 'lantern', 'bell', 'summit', 'view', 'pitch'])}
+        </div>
+        <div>
+          {group('Projects', ['project'])}
+          {group('About me', ['about', 'job', 'skills', 'contact'])}
         </div>
       </div>
     </MapSheet>

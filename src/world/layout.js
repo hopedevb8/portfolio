@@ -4,8 +4,10 @@
  */
 import { clamp, smoothstep } from './util';
 
-export const WORLD_W = 200;
-export const WORLD_D = 144;
+export const WORLD_W = 410;
+export const WORLD_D = 240;
+export const WORLD_X0 = -200; // west edge
+export const WORLD_Z0 = -172; // north edge
 export const WATER_Y = -0.9;
 const DEEP = -2.6;
 
@@ -14,12 +16,31 @@ export const STREET_B = -32;
 export const SOUTH_ROAD = 38;
 
 export const START = { x: 0, z: 37, h: Math.PI };
-export const BRIDGE = { x: 0, z: 12, half: 9.6, width: 5.6, rise: 1.9 };
+// `axis` is the direction you ride across
+export const BRIDGE = { x: 0, z: 12, half: 9.6, width: 5.6, rise: 1.9, axis: 'z' };
+export const DRAGON = { x: 96, z: STREET_A, half: 20, width: 7, rise: 2.4, axis: 'x' };
+export const RED_BRIDGE = { x: -91, z: STREET_A, half: 17, width: 5.6, rise: 2.6, axis: 'x' };
+export const BRIDGES = [BRIDGE, DRAGON, RED_BRIDGE];
+
+export const RAIL_Z = -50;
+export const HILLS = [
+  { x: -42, z: -108, r: 45, flat: 7, h: 15, terraced: true },
+  { x: 46, z: -114, r: 34, flat: 10, h: 7.5 },
+  { x: 176, z: -34, r: 17, flat: 4, h: 5 },
+];
+export const SUMMIT = { x: -42, z: -108 };
+export const PAGODA = { x: 46, z: -118 };
+export const LIGHTHOUSE = { x: 176, z: -35 };
+export const FAIR = { x: -142, z: -20 };
+export const BOWLING = { x: 146, z: -36, w: 4.6, d: 26 };
+export const LOTUS = { x: 4, z: -88, r: 11 };
 
 // Paired ramps for jumping the river
 export const RAMPS = [
   { x: -40, z: 18.2, dir: -1, len: 5, width: 4.4, rise: 2 },
   { x: -40, z: -1.2, dir: 1, len: 5, width: 4.4, rise: 2 },
+  // Off the top of the mountain
+  { x: -42, z: -101.5, dir: 1, len: 5, width: 4.4, rise: 1.8 },
 ];
 
 const COLS_A = [-12, 12, -25, 25, -38, 38];
@@ -46,6 +67,17 @@ export const PADDIES = [
   { x: -53, z: 22.5, w: 17, d: 11 },
 ];
 
+// One and a bit turns up the terraced mountain
+export const CLIMB = [
+  [-46, -62],
+  ...Array.from({ length: 27 }, (_, i) => {
+    const t = i / 26;
+    const a = 0.12 + t * Math.PI * 2.5;
+    const r = 42 - 36 * t;
+    return [SUMMIT.x - Math.sin(a) * r, SUMMIT.z + Math.cos(a) * r];
+  }),
+];
+
 export const ROADS = [
   {
     w: 5,
@@ -64,8 +96,8 @@ export const ROADS = [
   {
     w: 5.4,
     pts: [
-      [-46, STREET_A],
-      [56, STREET_A],
+      [-122, STREET_A],
+      [134, STREET_A],
     ],
   },
   {
@@ -87,6 +119,53 @@ export const ROADS = [
     pts: [
       [46, STREET_A],
       [46, STREET_B],
+    ],
+  },
+  // Over the railway and round the foot of the hills
+  ...[-46, 46].map(x => ({
+    w: 5,
+    pts: [
+      [x, STREET_B],
+      [x, -64],
+    ],
+  })),
+  {
+    w: 5,
+    pts: [
+      [-46, -64],
+      [46, -64],
+    ],
+  },
+  { w: 4.4, pts: CLIMB },
+  {
+    w: 4,
+    pts: [
+      [46, -64],
+      [46, -78],
+      [54, -90],
+      [44, -99],
+      [46, -110],
+    ],
+  },
+  // Seaside loop
+  {
+    w: 4.6,
+    pts: [
+      [134, STREET_A],
+      [158, STREET_A],
+      [172, 4],
+      [160, 20],
+      [142, 18],
+      [132, 6],
+      [134, STREET_A],
+    ],
+  },
+  {
+    w: 4,
+    pts: [
+      [158, STREET_A],
+      [166, -18],
+      [176, -29],
     ],
   },
   {
@@ -126,25 +205,120 @@ export const ROADS = [
 export const riverZ = x => 12 + 4 * Math.sin(x * 0.045);
 export const riverHalf = x => 6 + 5 * smoothstep(10, 45, x);
 
+const LANDS = [
+  { x: 0, z: -2, rx: 84, rz: 52 },
+  { x: 0, z: -100, rx: 92, rz: 56 },
+  { x: 152, z: -14, rx: 42, rz: 50 },
+  { x: -142, z: -14, rx: 40, rz: 46 },
+];
+
 const coast = (x, z) => {
-  const r = Math.pow(Math.pow(Math.abs(x) / 84, 4) + Math.pow(Math.abs(z + 2) / 52, 4), 0.25);
   const wobble = Math.sin(x * 0.16 + 1) * 1.1 + Math.sin(z * 0.21 + x * 0.05) * 1.2;
-  return (1 - r) * 52 + wobble;
+  let best = -Infinity;
+  LANDS.forEach(l => {
+    const r = Math.pow(Math.pow((x - l.x) / l.rx, 4) + Math.pow((z - l.z) / l.rz, 4), 0.25);
+    best = Math.max(best, (1 - r) * l.rz);
+  });
+  return best + wobble;
+};
+
+const toClimb = (x, z) => {
+  let best = Infinity;
+  for (let i = 1; i < CLIMB.length; i++) {
+    const [ax, az] = CLIMB[i - 1];
+    const dx = CLIMB[i][0] - ax;
+    const dz = CLIMB[i][1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+};
+
+const STEP = 1.5;
+const hillHeight = (x, z) => {
+  let total = 0;
+  HILLS.forEach(hill => {
+    const d = Math.hypot(x - hill.x, z - hill.z);
+    if (d >= hill.r) {
+      return;
+    }
+    const smooth = hill.h * smoothstep(hill.r, hill.flat, d);
+    if (!hill.terraced) {
+      total += smooth;
+      return;
+    }
+    const wavy = smooth + Math.sin(x * 0.21) * Math.sin(z * 0.17) * 0.5 * smoothstep(0, 2, smooth);
+    const level = Math.floor(wavy / STEP);
+    const terrace = STEP * (level + smoothstep(0.7, 1, wavy / STEP - level));
+    const cut = smoothstep(2.6, 4.6, toClimb(x, z)) * smoothstep(8, 11, d);
+    total += smooth + (Math.max(0, terrace) - smooth) * cut;
+  });
+  return total;
+};
+
+/** Where rice grows on the mountain, 0 to 1. */
+export const terraceAt = (x, z) => {
+  const [hill] = HILLS;
+  const d = Math.hypot(x - hill.x, z - hill.z);
+  return d > hill.r - 3 || d < 11 || toClimb(x, z) < 4.2 ? 0 : 1;
+};
+
+const shape = (x, z) => {
+  const beach = coast(x, z) * 0.6;
+  const river =
+    Math.abs(x) < 96 && z > -10 && z < 34 ? Math.abs(z - riverZ(x)) - riverHalf(x) : Infinity;
+  const pond = Math.hypot(x - LOTUS.x, (z - LOTUS.z) * 1.4) - LOTUS.r;
+  const wet = DEEP * (1 - smoothstep(-3.6, 1.4, Math.min(beach, river, pond)));
+  // The holiday beach is wider than the rest: low enough to be sand, high enough to stay dry
+  const sand = smoothstep(22, 24, z) * smoothstep(124, 131, x) * (1 - smoothstep(174, 180, x));
+  return Math.min(wet, -0.36 * sand) + hillHeight(x, z) * smoothstep(1, 8, beach);
+};
+
+// Worked out once on a half-metre grid; the ground, the grass and the wheels all read this
+export const GRID_W = WORLD_W * 2;
+export const GRID_D = WORLD_D * 2;
+let grid = null;
+export const heightGrid = () => {
+  if (!grid) {
+    grid = new Float32Array(GRID_W * GRID_D);
+    for (let j = 0; j < GRID_D; j++) {
+      for (let i = 0; i < GRID_W; i++) {
+        grid[j * GRID_W + i] = shape(WORLD_X0 + (i + 0.5) / 2, WORLD_Z0 + (j + 0.5) / 2);
+      }
+    }
+  }
+  return grid;
 };
 
 /** Height of the land itself, without bridges or ramps. */
 export const landHeight = (x, z) => {
-  const beach = coast(x, z) * 0.6;
-  const river = Math.abs(z - riverZ(x)) - riverHalf(x);
-  return DEEP * (1 - smoothstep(-3.6, 1.4, Math.min(beach, river)));
+  const g = heightGrid();
+  const u = (x - WORLD_X0) * 2 - 0.5;
+  const v = (z - WORLD_Z0) * 2 - 0.5;
+  if (u < 0 || v < 0 || u >= GRID_W - 1 || v >= GRID_D - 1) {
+    return DEEP;
+  }
+  const i = Math.floor(u);
+  const j = Math.floor(v);
+  const fx = u - i;
+  const fz = v - j;
+  const o = j * GRID_W + i;
+  return (
+    (g[o] * (1 - fx) + g[o + 1] * fx) * (1 - fz) +
+    (g[o + GRID_W] * (1 - fx) + g[o + GRID_W + 1] * fx) * fz
+  );
 };
 
 export const bridgeHeight = (x, z) => {
-  if (Math.abs(x - BRIDGE.x) > BRIDGE.width / 2) {
-    return -Infinity;
+  for (const b of BRIDGES) {
+    const along = b.axis === 'z' ? z - b.z : x - b.x;
+    const across = b.axis === 'z' ? x - b.x : z - b.z;
+    const u = along / b.half;
+    if (Math.abs(across) <= b.width / 2 && Math.abs(u) <= 1) {
+      return b.rise * (1 - u * u);
+    }
   }
-  const u = (z - BRIDGE.z) / BRIDGE.half;
-  return Math.abs(u) > 1 ? -Infinity : BRIDGE.rise * (1 - u * u);
+  return -Infinity;
 };
 
 export const rampHeight = (x, z) => {
@@ -152,7 +326,7 @@ export const rampHeight = (x, z) => {
     if (Math.abs(x - r.x) <= r.width / 2) {
       const u = ((z - r.z) * r.dir) / r.len + 0.5;
       if (u >= 0 && u <= 1) {
-        return r.rise * Math.pow(u, 1.4);
+        return landHeight(r.x, r.z) + r.rise * Math.pow(u, 1.4);
       }
     }
   }
@@ -166,5 +340,5 @@ const deckHeight = (x, z) =>
 export const groundHeight = (x, z) =>
   Math.max(landHeight(x, z), bridgeHeight(x, z), rampHeight(x, z), deckHeight(x, z));
 
-export const toU = x => clamp((x + WORLD_W / 2) / WORLD_W);
-export const toV = z => clamp((z + WORLD_D / 2) / WORLD_D);
+export const toU = x => clamp((x - WORLD_X0) / WORLD_W);
+export const toV = z => clamp((z - WORLD_Z0) / WORLD_D);

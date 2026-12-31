@@ -3,13 +3,35 @@ import { createAudio } from './audio';
 import { createBike, parcelMesh } from './bike';
 import { createMaterials } from './builder';
 import { createFx } from './fx';
-import { PITCH, START, WATER_Y, WORLD_D, WORLD_W, groundHeight, landHeight } from './layout';
-import { createMood, isNightInVietnam } from './mood';
+import { TREAT_COUNT, createRace, createTreats } from './games';
+import {
+  DRAGON,
+  FAIR,
+  RAIL_Z,
+  START,
+  WATER_Y,
+  WORLD_D,
+  WORLD_W,
+  WORLD_X0,
+  WORLD_Z0,
+  groundHeight,
+  landHeight,
+  toU,
+  toV,
+} from './layout';
+import { createLens } from './lens';
+import { letterGeometries } from './letters';
+import { createLife } from './life';
+import { createMood, skyInVietnam } from './mood';
 import { createProps } from './props';
+import { createMachines } from './regions';
 import { SignAtlas } from './signs';
 import { createGrass, createTerrain, createWater } from './terrain';
 import { createTown } from './town';
 import { clamp, damp, lerp } from './util';
+
+// Places whose prompt does something in the world instead of opening a panel
+const THINGS_TO_DO = ['bell', 'lantern', 'bowling', 'race'];
 
 const KEYS = {
   KeyW: 'up',
@@ -25,65 +47,19 @@ const KEYS = {
   Space: 'brake',
 };
 
-/** Blurs the top and bottom of the frame a little, which makes the town read as a model. */
-const createLens = renderer => {
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-  const material = new THREE.ShaderMaterial({
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      tScene: { value: target.texture },
-      uTexel: { value: new THREE.Vector2() },
-      uAmount: { value: 1 },
-    },
-    vertexShader:
-      'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tScene; uniform vec2 uTexel; uniform float uAmount;
-void main(){
-  float band = smoothstep(0.27, 0.66, abs(vUv.y - 0.46));
-  float radius = band * 6.5 * uAmount;
-  vec3 sum = texture2D(tScene, vUv).rgb;
-  if (radius > 0.4) {
-    for (int i = 1; i < 18; i++) {
-      float a = float(i) * 2.39996;
-      sum += texture2D(tScene, vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 18.0) * radius * uTexel).rgb;
-    }
-    sum /= 18.0;
-  }
-  vec2 c = vUv - 0.5;
-  sum *= 1.0 - dot(c, c) * 0.28;
-  gl_FragColor = vec4(sum, 1.0);
-  #include <colorspace_fragment>
-}`,
-  });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  quad.frustumCulled = false;
-  const scene = new THREE.Scene();
-  scene.add(quad);
-  const camera = new THREE.Camera();
-  return {
-    resize(w, h, ratio) {
-      target.setSize(Math.round(w * ratio), Math.round(h * ratio));
-      material.uniforms.uTexel.value.set(ratio / (w * ratio), ratio / (h * ratio));
-    },
-    render(world, view) {
-      renderer.setRenderTarget(target);
-      renderer.render(world, view);
-      renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
-    },
-    dispose() {
-      target.dispose();
-      material.dispose();
-    },
-  };
-};
-
 /**
  * Starts the town on a canvas.
  * `data` is { name, role, projects, jobs, skills }; `on` receives what happens in the world.
  */
-export const createWorld = async ({ canvas, data, delivered = [], small, reduced, on }) => {
+export const createWorld = async ({
+  canvas,
+  data,
+  delivered = [],
+  treats = [],
+  small,
+  reduced,
+  on,
+}) => {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: small,
@@ -92,25 +68,34 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 1, 260);
+  const camera = new THREE.PerspectiveCamera(30, 1, 2, 460);
   const shared = {
     time: { value: 0 },
     night: { value: 0 },
+    wet: { value: 0 },
+    sky: { value: new THREE.Color() },
+    sun: { value: new THREE.Color() },
+    sunDir: { value: new THREE.Vector3(0, 1, 0) },
     focus: { value: new THREE.Vector2() },
     bike: { value: new THREE.Vector3() },
     cameraRight: { value: new THREE.Vector2(1, 0) },
   };
 
-  const terrain = createTerrain();
+  const terrain = createTerrain(shared);
   scene.add(terrain.mesh);
   const water = createWater(terrain.heightMap, shared);
   scene.add(water.mesh);
-  scene.add(createGrass(terrain, shared, small ? 15000 : 42000));
+  const grass = createGrass(terrain, shared, small ? 26000 : 105000, small);
+  scene.add(grass);
 
   const materials = createMaterials(shared);
   const signs = new SignAtlas();
-  const town = createTown(scene, materials, signs, shared, terrain, data);
-  const fixedSigns = await signs.build(shared);
+  const town = createTown(scene, materials, signs, shared, terrain, data, small);
+  const [fixedSigns, letters] = await Promise.all([
+    signs.build(shared),
+    letterGeometries(data.name.toUpperCase(), 2.3, 1.1),
+  ]);
+  letters.forEach(letter => (letter.z = 44.2));
   fixedSigns.forEach(g => {
     const mesh = new THREE.Mesh(g, signs.material);
     mesh.receiveShadow = true;
@@ -118,16 +103,55 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
   });
 
   const mood = createMood(scene, water, shared, small ? 1024 : 2048);
-  let night = isNightInVietnam();
-  mood.set(night, true);
+  let sky = skyInVietnam();
+  mood.set(sky, true);
   const audio = createAudio();
   const fx = createFx(scene);
-  const bike = createBike(scene, materials, town.colliders);
-  const props = createProps(scene, materials, town.props, town.colliders, (power, kind) => {
-    if (power > 1) {
-      audio.clack(power * (kind === 'crate' ? 2 : 1.2));
-    }
+  const bike = createBike(scene, renderer, materials, town.colliders);
+  const props = createProps(
+    scene,
+    materials,
+    town.props,
+    letters,
+    town.colliders,
+    (power, kind) => {
+      if (power > 1) {
+        audio.clack(power * (kind === 'crate' ? 2 : 1.2));
+      }
+    },
+  );
+
+  const machines = createMachines(scene, materials);
+  const life = createLife(scene, materials, shared, {
+    small,
+    on: {
+      honk: () => audio.beep(),
+      yelp: () => audio.yelp(),
+      cluck: () => audio.cluck(),
+    },
   });
+  // Other riders push back. Added after the props, which only need to know about what stands still.
+  const others = life.traffic.map(() => ({ x: 0, z: 0, r: 0.6, h: 0 }));
+  town.colliders.push(...others);
+  const found = new Set(treats);
+  const food = createTreats(scene, materials, found, (x, y, z) => {
+    fx.confetti(x, y, z);
+    audio.munch();
+    on.treat([...found], TREAT_COUNT);
+  });
+  const race = createRace(scene, materials, {
+    onTick: state => on.race(state),
+    onPass: () => audio.munch(),
+    onDone: time => {
+      on.race(null);
+      on.finish(time);
+      finale = 4;
+      audio.finale();
+    },
+  });
+  const flame = new THREE.PointLight('#ff8a3a', 0, 30, 1.6);
+  flame.position.set(town.mouth.x + 4, town.mouth.y + 1, town.mouth.z + 1.5);
+  scene.add(flame);
 
   const done = new Set(delivered);
   const projects = data.projects.slice(0, 12);
@@ -143,6 +167,13 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
     for (let i = 0; i < 8; i++) {
       fx.dust(bike.state.pos, '#e6cfa6');
     }
+  };
+  props.onPins = (hit, all, p) => {
+    if (hit === all) {
+      fx.confetti(p.x, 1.5, p.z);
+      audio.deliver();
+    }
+    on.pins(hit, all);
   };
   props.onGoal = p => {
     fx.confetti(p.x, 1.5, p.z + 1);
@@ -173,7 +204,7 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
 
   const put = (x, z, h) => {
     bike.place(x, z, h);
-    focus.set(x, 0, z);
+    focus.set(x, Math.max(0, groundHeight(x, z)), z);
     lastGood = [x, z, h];
     safe = lastGood;
     trail = 0;
@@ -182,6 +213,23 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
 
   const interact = () => {
     if (!playing || !place) {
+      return;
+    }
+    if (THINGS_TO_DO.includes(place.type)) {
+      if (place.type === 'bell') {
+        machines.ring();
+        audio.bell();
+      } else if (place.type === 'lantern') {
+        life.release(FAIR.x, 1.5, FAIR.z + 3);
+        audio.deliver();
+      } else if (place.type === 'bowling') {
+        props.reset('pin', 'bowl');
+      } else {
+        put(place.x, place.z, place.h);
+        race.start();
+        audio.horn();
+      }
+      on.act(place);
       return;
     }
     if (place.type === 'project' && !done.has(place.id)) {
@@ -201,17 +249,24 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
     on.open(place);
   };
 
-  const respawn = () => put(START.x, START.z, START.h);
+  const respawn = () => {
+    put(START.x, START.z, START.h);
+    props.reset('letter', 'crate', 'stool', 'cone', 'melon', 'beachball');
+    if (race.running) {
+      race.stop();
+      on.race(null);
+    }
+  };
 
   const onKey = event => {
-    if (event.target.closest && event.target.closest('input, textarea, select')) {
+    if (event.target.closest?.('input, textarea, select')) {
       return;
     }
     const down = event.type === 'keydown';
     const key = KEYS[event.code];
     if (key) {
       held[key] = down;
-      if (playing && !event.target.closest('button, a')) {
+      if (playing && !event.target.closest?.('button, a')) {
         event.preventDefault();
       } else if (playing && event.code !== 'Space') {
         event.preventDefault();
@@ -221,7 +276,7 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
     if (!down || event.repeat || !playing || event.metaKey || event.ctrlKey) {
       return;
     }
-    if (event.code === 'KeyE' || (event.code === 'Enter' && !event.target.closest('button, a'))) {
+    if (event.code === 'KeyE' || (event.code === 'Enter' && !event.target.closest?.('button, a'))) {
       interact();
     } else if (event.code === 'KeyH') {
       audio.horn();
@@ -255,7 +310,7 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
   window.addEventListener('pointerup', onUp);
 
   let lens = small ? null : createLens(renderer);
-  let ratio = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75);
+  let ratio = Math.min(window.devicePixelRatio || 1, 1.5);
   const resize = () => {
     width = canvas.clientWidth || 1;
     height = canvas.clientHeight || 1;
@@ -279,7 +334,7 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
     const k = playing ? 5 : 30;
     focus.x = damp(focus.x, pos.x + vel.x * 0.32, k, dt);
     focus.z = damp(focus.z, pos.z + vel.z * 0.32, k, dt);
-    focus.y = damp(focus.y, Math.max(0, pos.y) * 0.6, 6, dt);
+    focus.y = damp(focus.y, Math.max(0, pos.y), 4, dt);
     if (playing) {
       look.intro = Math.min(1, look.intro + dt / 1.9);
     }
@@ -315,6 +370,68 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
     return az;
   };
 
+  // Things that answer to where the bike is: the dragon, the train, chimneys and what you hear
+  const clock = { smoke: 0, fire: 0, beat: 0, hit: 0 };
+  const surroundings = (dt, time) => {
+    const { pos, vel } = bike.state;
+    const atDragon = Math.abs(pos.x - DRAGON.x) < 32 && Math.abs(pos.z - DRAGON.z) < 24;
+    const breathing = atDragon && time % 6 < 2.4;
+    if (breathing) {
+      clock.fire -= dt;
+      if (clock.fire < 0) {
+        clock.fire = 0.03;
+        fx.fire(town.mouth.x, town.mouth.y, town.mouth.z);
+      }
+      if (Math.random() < dt * 5) {
+        audio.fire();
+      }
+    }
+    flame.intensity = damp(flame.intensity, breathing ? 90 + Math.random() * 50 : 0, 9, dt);
+
+    clock.smoke -= dt;
+    if (clock.smoke < 0 && pos.z < -36) {
+      clock.smoke = 0.4;
+      [
+        [-14, 6.2, -72.6],
+        [20.4, 6.2, -71.8],
+        [32.6, 6.2, -75],
+      ].forEach(p => fx.smoke(...p));
+    }
+
+    const { train } = life;
+    const gap = Math.max(0, train.from - pos.x, pos.x - train.to) + Math.abs(pos.z - RAIL_Z);
+    clock.hit -= dt;
+    if (gap < 1.9 && pos.y < 3 && clock.hit < 0) {
+      clock.hit = 1.5;
+      const side = Math.sign(pos.z - RAIL_Z) || 1;
+      vel.set(12, 15, side * 9);
+      bike.state.grounded = false;
+      pos.y += 0.3;
+      audio.thud(16);
+      fx.confetti(pos.x, 2, pos.z);
+      on.train();
+    }
+    if (train.gate && !clock.gate && Math.abs(pos.z - RAIL_Z) < 45) {
+      audio.toot(1);
+    }
+    clock.gate = train.gate;
+
+    const toFair = Math.hypot(pos.x - FAIR.x, pos.z - FAIR.z);
+    clock.beat -= dt;
+    if (toFair < 38 && clock.beat < 0) {
+      clock.step = ((clock.step || 0) + 1) % 8;
+      clock.beat = 0.2;
+      if ([0, 3, 4, 6, 7].includes(clock.step)) {
+        audio.drum(0.55 * (1 - toFair / 38), clock.step % 4 !== 0);
+      }
+    }
+    audio.around({
+      rain: shared.wet.value,
+      wind: clamp(pos.y / 14) + 0.12,
+      train: train.to > -300 ? clamp(1 - gap / 60) : 0,
+    });
+  };
+
   const input = { throttle: 0, steer: 0, boost: false, brake: false, aim: null };
   const step = dt => {
     shared.time.value += dt;
@@ -338,7 +455,7 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
         put(...safe);
       }
     } else {
-      bike.update(dt, input, shared.night.value);
+      bike.update(dt, input, clamp((shared.night.value - 0.3) * 1.5));
       if (s.grounded && landHeight(s.pos.x, s.pos.z) > -0.02 && Math.abs(s.speed) > 1) {
         trail += dt;
         if (trail > 0.7) {
@@ -364,14 +481,25 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
         z: s.pos.z - bike.forward.z * 1.1,
       };
       const [road, paddy] = terrain.sampleMask(s.pos.x, s.pos.z);
-      const country = s.pos.z > 12;
+      const country = (s.pos.z > 12 && Math.abs(s.pos.x) < 95) || s.pos.z < -54;
       fx.dust(
         tail,
         paddy > 0.6 ? '#cfeee6' : road > 0.5 ? (country ? '#d98a50' : '#aab4c6') : '#a9c95f',
       );
     }
     props.update(dt, bike);
-    town.update(shared.time.value);
+    const time = shared.time.value;
+    town.update(time);
+    machines.update(time, dt);
+    life.update(dt, bike, focus);
+    life.traffic.forEach((r, i) => {
+      others[i].x = r.x;
+      others[i].z = r.z;
+      others[i].h = r.y + 2;
+    });
+    food.update(time, s.pos);
+    race.update(dt, time, s.pos);
+    surroundings(dt, time);
     shots = shots.filter(shot => {
       shot.t = Math.min(1, shot.t + dt / 0.75);
       shot.mesh.position.lerpVectors(shot.from, shot.to, shot.t);
@@ -421,6 +549,24 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
   let last = performance.now();
   let slow = 0;
   let counted = 0;
+  // What to give up first when frames come late, least missed first
+  const sharpness = value => () => {
+    ratio = Math.min(ratio, value);
+  };
+  const savings = [
+    sharpness(1.25),
+    () => {
+      grass.geometry.instanceCount = Math.round(grass.geometry.instanceCount * 0.55);
+    },
+    sharpness(1),
+    () => {
+      if (lens) {
+        lens.dispose();
+        lens = null;
+      }
+    },
+    sharpness(0.8),
+  ];
   const draw = () => (lens ? lens.render(scene, camera) : renderer.render(scene, camera));
   const loop = now => {
     frame = requestAnimationFrame(loop);
@@ -430,6 +576,9 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
     step(dt);
     moveCamera(dt);
     mood.update(dt, focus, distance);
+    if (lens) {
+      lens.tint.copy(mood.now.tint);
+    }
     draw();
     // Trade sharpness for smoothness on slower machines
     if (playing && raw < 0.25) {
@@ -440,12 +589,9 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
         counted = 0;
         slow = 0;
         if (average > 1 / 42) {
-          if (ratio > 1) {
-            ratio = Math.max(1, ratio - 0.35);
-            resize();
-          } else if (lens) {
-            lens.dispose();
-            lens = null;
+          const [ease] = savings.splice(0, 1);
+          if (ease) {
+            ease();
             resize();
           }
         }
@@ -464,7 +610,8 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
 
   return {
     places: town.places,
-    isNight: () => night,
+    sky: () => sky,
+    treats: TREAT_COUNT,
     start(sound) {
       playing = true;
       if (sound) {
@@ -475,8 +622,8 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
       audio.start();
       audio.mute(!value);
     },
-    setNight(value) {
-      night = value;
+    setSky(value) {
+      sky = value;
       mood.set(value, reduced);
     },
     setStick(value) {
@@ -506,9 +653,15 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
       done.clear();
       reload();
     },
-    where: () => ({ x: bike.state.pos.x, z: bike.state.pos.z, h: bike.state.heading }),
+    where: () => ({
+      x: bike.state.pos.x,
+      z: bike.state.pos.z,
+      u: toU(bike.state.pos.x),
+      v: toV(bike.state.pos.z),
+      h: bike.state.heading,
+    }),
     drawMap(target) {
-      const W = 600;
+      const W = 820;
       const H = Math.round((W * WORLD_D) / WORLD_W);
       target.width = W;
       target.height = H;
@@ -516,44 +669,62 @@ export const createWorld = async ({ canvas, data, delivered = [], small, reduced
       const image = ctx.createImageData(W, H);
       for (let j = 0; j < H; j++) {
         for (let i = 0; i < W; i++) {
-          const x = ((i + 0.5) / W - 0.5) * WORLD_W;
-          const z = ((j + 0.5) / H - 0.5) * WORLD_D;
+          const x = WORLD_X0 + ((i + 0.5) / W) * WORLD_W;
+          const z = WORLD_Z0 + ((j + 0.5) / H) * WORLD_D;
           const h = landHeight(x, z);
           const [r, g, p] = terrain.sampleMask(x, z);
-          let c = [150, 196, 92];
+          let c = [134, 184, 82];
           if (h < WATER_Y) {
             c = h < -1.6 ? [58, 158, 160] : [110, 205, 190];
           } else if (h < -0.15) {
             c = [240, 215, 160];
           } else if (r > 0.5) {
-            c = z > 12 ? [205, 124, 72] : [104, 116, 140];
+            c = (z > 12 && Math.abs(x) < 95) || z < -54 ? [205, 124, 72] : [104, 116, 140];
           } else if (g > 0.5) {
-            c = [190, 208, 90];
+            c = [206, 204, 84];
           } else if (p > 0.5) {
-            c = x > PITCH.x - 9 && z < -9 ? [214, 146, 92] : [236, 214, 172];
+            c = [236, 214, 172];
+          }
+          if (h > 0.2) {
+            // Light from the north-west, so the hills stand up
+            const lit = 1 + clamp((h - landHeight(x - 1.5, z - 1.5)) * 0.28, -0.3, 0.22);
+            c = c.map(v => v * lit);
           }
           image.data.set([...c, 255], (j * W + i) * 4);
         }
       }
       ctx.putImageData(image, 0, 0);
-      const X = x => (x / WORLD_W + 0.5) * W;
-      const Zed = z => (z / WORLD_D + 0.5) * H;
+      const X = x => toU(x) * W;
+      const Zed = z => toV(z) * H;
+      const k = W / WORLD_W;
+      ctx.fillStyle = '#4a4f5c';
+      ctx.fillRect(0, Zed(RAIL_Z) - 1, W, 2);
       ctx.fillStyle = '#b47e49';
-      ctx.fillRect(X(-2.8), Zed(2.4), (5.6 / WORLD_W) * W, (19.2 / WORLD_D) * H);
+      ctx.fillRect(X(-2.8), Zed(2.4), 5.6 * k, 19.2 * k);
+      ctx.fillRect(X(-108), Zed(-8.8), 34 * k, 5.6 * k);
+      ctx.fillStyle = '#f5b921';
+      ctx.fillRect(X(76), Zed(-9.5), 40 * k, 7 * k);
       ctx.fillStyle = '#c9563a';
       town.colliders
-        .filter(c => c.hx > 2)
-        .forEach(c =>
-          ctx.fillRect(
-            X(c.x - c.hx),
-            Zed(c.z - c.hz),
-            ((c.hx * 2) / WORLD_W) * W,
-            ((c.hz * 2) / WORLD_D) * H,
-          ),
-        );
+        .filter(c => c.hx > 2 && c.hz > 2)
+        .forEach(c => ctx.fillRect(X(c.x - c.hx), Zed(c.z - c.hz), c.hx * 2 * k, c.hz * 2 * k));
     },
     // Lets a test advance time without waiting for frames
-    debug: { step, bike, held, camera, look, renderer, draw, moveCamera },
+    debug: {
+      step,
+      scene,
+      life,
+      race,
+      props,
+      shared,
+      bike,
+      held,
+      camera,
+      look,
+      renderer,
+      draw,
+      moveCamera,
+    },
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();

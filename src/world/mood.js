@@ -1,104 +1,164 @@
 import * as THREE from 'three';
-import { damp, lerp } from './util';
+import { damp } from './util';
 
-const DAY = {
-  sun: '#ffeccb',
-  sunPower: 2.9,
-  sky: '#a9c4ff',
-  ground: '#8f86c9',
-  skyPower: 2.05,
-  fog: '#bfe3dc',
-  shallow: '#6fd0bd',
-  deep: '#1f8c94',
-  foam: '#f4fff8',
+/** `lights` is how far lamps and windows are on, `wet` how hard it rains. */
+const SKIES = {
+  day: {
+    sun: '#ffe6bd',
+    sky: '#a4bcff',
+    ground: '#8a78cc',
+    fog: '#bfe3dc',
+    shallow: '#6fd0bd',
+    deep: '#1a8792',
+    foam: '#f4fff8',
+    mirror: '#c6ecf4',
+    tint: '#ffffff',
+    sunPower: 3.3,
+    skyPower: 1.75,
+    lights: 0,
+    wet: 0,
+    x: -24,
+    y: 33,
+    z: 29,
+  },
+  sunset: {
+    sun: '#ffb066',
+    sky: '#a9a0f2',
+    ground: '#7a5cb4',
+    fog: '#f6b48c',
+    shallow: '#7dbdb4',
+    deep: '#37689b',
+    foam: '#ffe9d6',
+    mirror: '#ffb489',
+    tint: '#fff8f0',
+    sunPower: 3.7,
+    skyPower: 1.6,
+    lights: 0.55,
+    wet: 0,
+    x: -35,
+    y: 21,
+    z: 25,
+  },
+  night: {
+    sun: '#86a2ff',
+    sky: '#4667bd',
+    ground: '#1e2558',
+    fog: '#0f1e3a',
+    shallow: '#1d5c70',
+    deep: '#0b2544',
+    foam: '#8fc4d6',
+    mirror: '#2b4a86',
+    tint: '#f6f6ff',
+    sunPower: 1.1,
+    skyPower: 1.25,
+    lights: 1,
+    wet: 0,
+    x: -22,
+    y: 34,
+    z: 31,
+  },
+  rain: {
+    sun: '#d9e2ea',
+    sky: '#b4c6dc',
+    ground: '#66708f',
+    fog: '#9fb6bf',
+    shallow: '#6da59d',
+    deep: '#2c6b78',
+    foam: '#e6f2f0',
+    mirror: '#b7cad2',
+    tint: '#f2f8ff',
+    sunPower: 0.9,
+    skyPower: 2,
+    lights: 0.5,
+    wet: 1,
+    x: -14,
+    y: 40,
+    z: 20,
+  },
 };
-const NIGHT = {
-  sun: '#7f9cff',
-  sunPower: 0.95,
-  sky: '#3f5fae',
-  ground: '#1b2350',
-  skyPower: 1.15,
-  fog: '#0e1c36',
-  shallow: '#1d5c70',
-  deep: '#0b2544',
-  foam: '#8fc4d6',
-};
+export const SKY_ORDER = ['day', 'sunset', 'night', 'rain'];
 
-export const vietnamHour = () =>
-  Number(
+export const skyInVietnam = () => {
+  const hour = Number(
     new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Ho_Chi_Minh',
       hour: '2-digit',
       hourCycle: 'h23',
     }).format(new Date()),
   );
-
-export const isNightInVietnam = () => {
-  const hour = vietnamHour();
-  return hour >= 18 || hour < 6;
+  if (hour >= 19 || hour < 5) {
+    return 'night';
+  }
+  return hour >= 17 || hour < 7 ? 'sunset' : 'day';
 };
 
-/** Sun, sky, fog and water, blended between a day and a night set. */
 export const createMood = (scene, water, shared, shadowSize) => {
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.05;
+  sun.shadow.bias = -0.0007;
+  sun.shadow.normalBias = 0.06;
   const cam = sun.shadow.camera;
-  cam.left = -36;
-  cam.right = 36;
-  cam.top = 36;
-  cam.bottom = -36;
-  cam.near = 1;
-  cam.far = 130;
+  Object.assign(cam, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 150 });
   const sky = new THREE.HemisphereLight();
   scene.add(sun, sun.target, sky);
   scene.fog = new THREE.Fog('#fff', 62, 135);
   scene.background = new THREE.Color();
-  const offset = new THREE.Vector3(-22, 34, 31);
-  const a = new THREE.Color();
-  const b = new THREE.Color();
-  const mix = (target, key, t) => target.copy(a.set(DAY[key])).lerp(b.set(NIGHT[key]), t);
 
-  let target = 0;
-  const apply = () => {
-    const t = shared.night.value;
-    mix(sun.color, 'sun', t);
-    sun.intensity = lerp(DAY.sunPower, NIGHT.sunPower, t);
-    mix(sky.color, 'sky', t);
-    mix(sky.groundColor, 'ground', t);
-    sky.intensity = lerp(DAY.skyPower, NIGHT.skyPower, t);
-    mix(scene.fog.color, 'fog', t);
-    scene.background.copy(scene.fog.color);
-    mix(water.uniforms.uShallow.value, 'shallow', t);
-    mix(water.uniforms.uDeep.value, 'deep', t);
-    mix(water.uniforms.uFoam.value, 'foam', t);
-    water.uniforms.uFogColor.value.copy(scene.fog.color);
-    water.uniforms.uFogNear.value = scene.fog.near;
-    water.uniforms.uFogFar.value = scene.fog.far;
-  };
+  const parse = set =>
+    Object.fromEntries(
+      Object.entries(set).map(([k, v]) => [k, typeof v === 'string' ? new THREE.Color(v) : v]),
+    );
+  const sets = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, parse(v)]));
+  const now = parse(SKIES.day);
+  let target = sets.day;
+  const offset = new THREE.Vector3();
+
+  const blend = (rate, dt) =>
+    Object.keys(now).forEach(key => {
+      if (now[key].isColor) {
+        now[key].lerp(target[key], 1 - Math.exp(-rate * dt));
+      } else {
+        now[key] = damp(now[key], target[key], rate, dt);
+      }
+    });
 
   return {
-    set(night, instant) {
-      target = night ? 1 : 0;
+    now,
+    set(name, instant) {
+      target = sets[name];
       if (instant) {
-        shared.night.value = target;
+        blend(1e6, 1);
       }
-      apply();
     },
     update(dt, focus, distance) {
-      if (Math.abs(shared.night.value - target) > 0.001) {
-        shared.night.value = damp(shared.night.value, target, 1.6, dt);
-      }
-      scene.fog.near = distance + 26;
-      scene.fog.far = distance + 95;
-      apply();
+      blend(1.5, dt);
+      sun.color.copy(now.sun);
+      sun.intensity = now.sunPower;
+      sky.color.copy(now.sky);
+      sky.groundColor.copy(now.ground);
+      sky.intensity = now.skyPower;
+      scene.fog.color.copy(now.fog);
+      scene.background.copy(now.fog);
+      scene.fog.near = distance + 34 - now.wet * 16;
+      scene.fog.far = distance + 135 - now.wet * 45;
+      const u = water.uniforms;
+      u.uShallow.value.copy(now.shallow);
+      u.uDeep.value.copy(now.deep);
+      u.uFoam.value.copy(now.foam);
+      u.uFogColor.value.copy(now.fog);
+      u.uFogNear.value = scene.fog.near;
+      u.uFogFar.value = scene.fog.far;
+      shared.night.value = now.lights;
+      shared.wet.value = now.wet;
+      shared.sky.value.copy(now.mirror);
+      shared.sun.value.copy(now.sun).multiplyScalar(now.sunPower / 3);
+      offset.set(now.x, now.y, now.z);
+      shared.sunDir.value.copy(offset).normalize();
       // Move in whole steps so shadow edges don't crawl while riding
-      const x = Math.round(focus.x / 2) * 2;
-      const z = Math.round(focus.z / 2) * 2;
-      sun.target.position.set(x, 0, z);
-      sun.position.copy(sun.target.position).add(offset);
+      const snap = v => Math.round(v / 2) * 2;
+      sun.target.position.set(snap(focus.x), snap(focus.y), snap(focus.z));
+      sun.position.copy(sun.target.position).addScaledVector(offset, 1.35);
     },
   };
 };

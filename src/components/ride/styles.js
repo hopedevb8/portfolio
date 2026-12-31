@@ -132,6 +132,41 @@ export const Hud = styled.div`
     font-weight: 600;
   }
 
+  .plate i {
+    display: block;
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1.5px solid var(--ink);
+    font-size: 0.85rem;
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  .race {
+    position: absolute;
+    left: 50%;
+    top: max(16px, env(safe-area-inset-top));
+    padding: 8px 18px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--yellow);
+    text-align: center;
+    line-height: 1.2;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .race b {
+    display: block;
+    font: 400 1.6rem/1.1 var(--display);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .race span {
+    color: var(--paper);
+    font-size: 0.9rem;
+  }
+
   .tools {
     position: absolute;
     right: max(16px, env(safe-area-inset-right));
@@ -168,7 +203,7 @@ export const Hud = styled.div`
   .again {
     position: absolute;
     left: max(16px, env(safe-area-inset-left));
-    top: calc(max(16px, env(safe-area-inset-top)) + 76px);
+    top: calc(max(16px, env(safe-area-inset-top)) + 106px);
   }
 
   .prompt {
@@ -295,8 +330,12 @@ export const Hud = styled.div`
       gap: 6px;
     }
 
+    .race {
+      top: calc(max(16px, env(safe-area-inset-top)) + 58px);
+    }
+
     .note {
-      top: calc(max(16px, env(safe-area-inset-top)) + 136px);
+      top: calc(max(16px, env(safe-area-inset-top)) + 166px);
     }
 
     .plate {
@@ -455,10 +494,13 @@ export const MapSheet = styled.div`
 
   .card {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-content: start;
+    gap: 8px 24px;
     width: min(1180px, 100%);
     max-height: 100%;
     overflow: auto;
+    padding: 18px 20px 20px;
     border: 2px solid var(--ink);
     border-radius: 8px;
     background: var(--paper);
@@ -470,8 +512,6 @@ export const MapSheet = styled.div`
 
   .chart {
     position: relative;
-    align-self: start;
-    margin: 20px 0 20px 20px;
   }
 
   canvas {
@@ -492,14 +532,8 @@ export const MapSheet = styled.div`
     filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
   }
 
-  .side {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding: 20px;
-  }
-
   .head {
+    grid-column: 1 / -1;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -520,7 +554,15 @@ export const MapSheet = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 0 16px;
-    margin-top: 12px;
+    margin-top: 2px;
+  }
+
+  h3 {
+    margin: 14px 0 0;
+    padding-left: 8px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--leaf);
   }
 
   li button {
@@ -529,8 +571,8 @@ export const MapSheet = styled.div`
     justify-content: space-between;
     gap: 10px;
     width: 100%;
-    min-height: 44px;
-    padding: 6px 8px;
+    min-height: 40px;
+    padding: 5px 8px;
     border: 0;
     border-bottom: 1px solid var(--wall-deep);
     background: none;
@@ -555,12 +597,13 @@ export const MapSheet = styled.div`
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .chart {
-      margin: 16px 16px 0;
+    /* The map, then the projects, then the games */
+    .fold {
+      display: contents;
     }
 
-    .side {
-      padding: 14px 16px 16px;
+    .fold section {
+      order: 1;
     }
   }
 `;
