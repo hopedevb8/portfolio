@@ -52,6 +52,7 @@ const ACTIONS = {
   bowling: 'Set up the pins',
   lantern: 'Let the lanterns go',
   bell: 'Ring the bell',
+  landmark: 'Read about it',
 };
 
 const KEYS = [

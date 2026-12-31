@@ -364,7 +364,7 @@ export const Hud = styled.div`
     height: 132px;
     border: 2px solid #fff;
     border-radius: 50%;
-    background: rgba(16, 25, 47, 0.45);
+    background: rgba(16, 25, 47, 0.72);
     touch-action: none;
   }
 
@@ -389,7 +389,7 @@ export const Hud = styled.div`
     padding: 0;
     border: 2px solid #fff;
     border-radius: 50%;
-    background: rgba(16, 25, 47, 0.45);
+    background: rgba(16, 25, 47, 0.72);
     color: #fff;
     font: 600 1rem/1 var(--text);
     touch-action: none;
@@ -674,7 +674,7 @@ export const MapSheet = styled.div`
 
   .card {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
     grid-template-rows: auto auto auto 1fr;
     gap: 0 28px;
     width: min(1180px, 100%);
@@ -772,6 +772,11 @@ export const MapSheet = styled.div`
     background: var(--red);
   }
 
+  .pin.sight,
+  .sight li b {
+    background: #14775a;
+  }
+
   .pin.play,
   .play li b {
     background: var(--yellow);
@@ -798,7 +803,13 @@ export const MapSheet = styled.div`
 
   .me {
     grid-column: 2;
-    grid-row: 3 / 5;
+    grid-row: 4;
+    margin-top: 18px;
+  }
+
+  .sight {
+    grid-column: 2;
+    grid-row: 3;
     margin-top: 18px;
   }
 
@@ -859,6 +870,17 @@ export const MapSheet = styled.div`
     stroke-linejoin: round;
   }
 
+  @media (max-width: 1140px) {
+    /* Too close together to number; the lists below carry the names */
+    .pin {
+      width: 9px;
+      height: 9px;
+      margin: -4.5px;
+      border-radius: 50%;
+      font-size: 0;
+    }
+  }
+
   @media (max-width: 760px) {
     padding: 10px;
 
@@ -878,15 +900,6 @@ export const MapSheet = styled.div`
 
     li button {
       min-height: 44px;
-    }
-
-    /* Too close together to number; the lists below carry the names */
-    .pin {
-      width: 9px;
-      height: 9px;
-      margin: -4.5px;
-      border-radius: 50%;
-      font-size: 0;
     }
   }
 `;

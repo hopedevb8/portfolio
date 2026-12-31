@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'gatsby';
+import landmarks from '../../data/landmarks.json';
 import Facts from '../profile/Facts';
 import { hostOf } from '../profile/data';
 import { Sheet } from './styles';
@@ -50,6 +51,25 @@ const Job = ({ job }) => (
   </>
 );
 Job.propTypes = { job: PropTypes.object.isRequired };
+
+const Landmark = ({ sight }) => (
+  <>
+    <dl className="facts first">
+      <dt>Name</dt>
+      <dd lang="vi">{sight.name}</dd>
+      <dt>Place</dt>
+      <dd>{sight.place}</dd>
+      {sight.since && (
+        <>
+          <dt>Date</dt>
+          <dd>{sight.since}</dd>
+        </>
+      )}
+    </dl>
+    <p>{sight.text}</p>
+  </>
+);
+Landmark.propTypes = { sight: PropTypes.object.isRequired };
 
 const About = ({ portfolio }) => (
   <>
@@ -126,10 +146,12 @@ const Panel = ({ place, data, portfolio, onClose }) => {
   }, [place.id]);
 
   const project = place.type === 'project' && data.projects[place.index];
+  const sight = place.type === 'landmark' && landmarks[place.id];
   const job = place.type === 'job' && data.jobs[place.index];
   // The plate at the top: a house number for projects, a kilometre stone for jobs
   const [mark, title] = (project && [place.index + 1, project.title]) ||
     (job && [job.start, job.title]) ||
+    (sight && [null, place.title]) ||
     { about: [null, 'About me'], skills: [null, 'What I work with'] }[place.type] || [
       null,
       portfolio.contact?.title,
@@ -147,6 +169,7 @@ const Panel = ({ place, data, portfolio, onClose }) => {
       <div className="body">
         {project && <Project project={project} />}
         {job && <Job job={job} />}
+        {sight && <Landmark sight={sight} />}
         {place.type === 'about' && <About portfolio={portfolio} />}
         {place.type === 'skills' && <Skills skills={data.skills} />}
         {place.type === 'contact' && <Contact portfolio={portfolio} />}

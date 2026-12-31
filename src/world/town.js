@@ -24,6 +24,7 @@ import { STONES, table } from './loose';
 import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
 import { RACE_START } from './games';
 import { createRegions } from './regions';
+import { createJunks, createVietnam } from './vietnam';
 import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { clamp, makeRng } from './util';
 
@@ -1128,6 +1129,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     rng,
     clear,
   });
+  createVietnam(b, { signs, colliders, places, props, lamps, clusters, clear });
   places.push({
     id: 'race',
     type: 'race',
@@ -1168,94 +1170,100 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
       )
     );
   };
-  const spot = () => [-190 + rng() * 385, -160 + rng() * 212];
-  const wild = small ? 170 : 360;
-  for (let tries = 0, planted = 0; tries < 9000 && planted < wild; tries++) {
-    const [x, z] = spot();
-    if (Math.abs(z - RAIL_Z) < 5 || !free(x, z, 1.7, 6)) {
-      continue;
-    }
-    clear.push([x, z]);
-    planted += 1;
-    const shore = [
-      [5, 0],
-      [-5, 0],
-      [0, 5],
-      [0, -5],
-    ].some(([dx, dz]) => landHeight(x + dx, z + dz) < -0.3);
-    const north = z < -58;
-    const dice = rng();
-    if (x > 108 && rng() < 0.55) {
-      continue;
-    }
-    let kind = 'round';
-    if (x > 108 || (shore && !north)) {
-      kind = dice < 0.8 ? 'palm' : 'banana';
-    } else if (north) {
-      kind = dice < 0.42 ? 'pine' : dice < 0.62 ? 'blossom' : dice < 0.78 ? 'bamboo' : 'round';
-    } else if (x < -100) {
-      kind = dice < 0.35 ? 'blossom' : dice < 0.6 ? 'flame' : 'round';
-    } else {
-      kind =
-        dice < 0.14
-          ? 'palm'
-          : dice < 0.3
-          ? 'flame'
-          : dice < 0.42
-          ? 'banana'
-          : dice < 0.52
-          ? 'bamboo'
-          : 'round';
-    }
-    if (kind === 'palm') {
-      palm(b, x, z, rng);
-    } else {
-      tree(b, clusters, x, z, rng, kind);
-    }
-    colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34, sway: 3 });
-  }
-  for (let i = 0, tries = 0; i < (small ? 70 : 150) && tries < 2500; tries++) {
-    const [x, z] = spot();
-    if (Math.abs(z - RAIL_Z) > 3 && free(x, z, 0.9)) {
-      i += 1;
-      const r = 0.55 + rng() * 0.5;
-      const y = landHeight(x, z);
-      const hex = ['#e2578f', '#6fae45', '#558f3c', '#8dba3f', '#f0a03c'][Math.floor(rng() * 5)];
-      clusters.push({ x, y: y + r * 0.45, z, r, hex });
-      clusters.push({ x: x + r * 0.9, y: y + r * 0.25, z: z + r * 0.4, r: r * 0.62, hex });
-    }
-  }
-  for (let i = 0, tries = 0; i < (small ? 40 : 95) && tries < 2500; tries++) {
-    const [x, z] = spot();
-    if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
-      i += 1;
-      const size = 0.45 + rng() * rng() * 1.1;
-      rocks(props, x, z, size, rng, STONES);
-      colliders.push({ x, z, r: size, loose: true });
-    }
-  }
   const flowers = [];
   const petals = ['#ffffff', '#ffd34d', '#ff8fb4', '#c79bff', '#ff7a4a'];
-  for (let tries = 0; tries < 2600 && flowers.length < (small ? 500 : 1700); tries++) {
-    const [x, z] = spot();
-    if (!free(x, z, 0.8)) {
-      continue;
+  const plant = (spot, wild, share) => {
+    for (let tries = 0, planted = 0; tries < 9000 && planted < wild; tries++) {
+      const [x, z] = spot();
+      if (Math.abs(z - RAIL_Z) < 5 || !free(x, z, 1.7, 6)) {
+        continue;
+      }
+      clear.push([x, z]);
+      planted += 1;
+      const shore = [
+        [5, 0],
+        [-5, 0],
+        [0, 5],
+        [0, -5],
+      ].some(([dx, dz]) => landHeight(x + dx, z + dz) < -0.3);
+      const north = z < -58;
+      const dice = rng();
+      if (x > 108 && rng() < 0.55) {
+        continue;
+      }
+      let kind = 'round';
+      if (z > 176) {
+        kind = dice < 0.62 ? 'palm' : dice < 0.8 ? 'banana' : 'round';
+      } else if (x > 108 || (shore && !north)) {
+        kind = dice < 0.8 ? 'palm' : 'banana';
+      } else if (north) {
+        kind = dice < 0.42 ? 'pine' : dice < 0.62 ? 'blossom' : dice < 0.78 ? 'bamboo' : 'round';
+      } else if (x < -100) {
+        kind = dice < 0.35 ? 'blossom' : dice < 0.6 ? 'flame' : 'round';
+      } else {
+        kind =
+          dice < 0.14
+            ? 'palm'
+            : dice < 0.3
+            ? 'flame'
+            : dice < 0.42
+            ? 'banana'
+            : dice < 0.52
+            ? 'bamboo'
+            : 'round';
+      }
+      if (kind === 'palm') {
+        palm(b, x, z, rng);
+      } else {
+        tree(b, clusters, x, z, rng, kind);
+      }
+      colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34, sway: 3 });
     }
-    const hex = petals[Math.floor(rng() * petals.length)];
-    for (let k = 0; k < 13; k++) {
-      const [fx, fz] = [x + (rng() - 0.5) * 3.4, z + (rng() - 0.5) * 2.6];
-      const [r, g, p] = terrain.sampleMask(fx, fz);
-      if (r + g + p < 0.1 && landHeight(fx, fz) > -0.05) {
-        flowers.push({ x: fx, z: fz, s: 0.85 + rng() * 0.7, hex });
+    for (let i = 0, tries = 0; i < (small ? 70 : 150) * share && tries < 2500; tries++) {
+      const [x, z] = spot();
+      if (Math.abs(z - RAIL_Z) > 3 && free(x, z, 0.9)) {
+        i += 1;
+        const r = 0.55 + rng() * 0.5;
+        const y = landHeight(x, z);
+        const hex = ['#e2578f', '#6fae45', '#558f3c', '#8dba3f', '#f0a03c'][Math.floor(rng() * 5)];
+        clusters.push({ x, y: y + r * 0.45, z, r, hex });
+        clusters.push({ x: x + r * 0.9, y: y + r * 0.25, z: z + r * 0.4, r: r * 0.62, hex });
       }
     }
-  }
+    for (let i = 0, tries = 0; i < (small ? 40 : 95) * share && tries < 2500; tries++) {
+      const [x, z] = spot();
+      if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
+        i += 1;
+        const size = 0.45 + rng() * rng() * 1.1;
+        rocks(props, x, z, size, rng, STONES);
+        colliders.push({ x, z, r: size, loose: true });
+      }
+    }
+    const enough = flowers.length + (small ? 500 : 1700) * share;
+    for (let tries = 0; tries < 2600 && flowers.length < enough; tries++) {
+      const [x, z] = spot();
+      if (!free(x, z, 0.8)) {
+        continue;
+      }
+      const hex = petals[Math.floor(rng() * petals.length)];
+      for (let k = 0; k < 13; k++) {
+        const [fx, fz] = [x + (rng() - 0.5) * 3.4, z + (rng() - 0.5) * 2.6];
+        const [r, g, p] = terrain.sampleMask(fx, fz);
+        if (r + g + p < 0.1 && landHeight(fx, fz) > -0.05) {
+          flowers.push({ x: fx, z: fz, s: 0.85 + rng() * 0.7, hex });
+        }
+      }
+    }
+  };
+  plant(() => [-190 + rng() * 385, -160 + rng() * 212], small ? 170 : 360, 1);
+  plant(() => [-118 + rng() * 246, 74 + rng() * 164], small ? 70 : 150, 0.4);
   createFlowers(scene, materials.leaf, flowers);
 
   scene.add(b.build(materials, 44));
   createFoliage(scene, shared, clusters, rng, small);
   const moveLight = createLampPools(scene, shared, lamps);
   const boats = createBoats(scene, materials, signs, data.skills);
+  const sail = createJunks(scene, materials);
 
   return {
     mouth,
@@ -1265,6 +1273,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     places,
     props,
     update(time) {
+      sail(time);
       boats.forEach(({ group, phase, y, ry }) => {
         group.position.y = y + Math.sin(time * 1.1 + phase) * 0.07;
         group.rotation.set(

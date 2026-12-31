@@ -1,0 +1,74 @@
+{
+  "long-bien": {
+    "name": "Cầu Long Biên",
+    "place": "Hà Nội",
+    "since": "Built 1899–1902",
+    "text": "An iron bridge over the Red River. It opened in 1903."
+  },
+  "mausoleum": {
+    "name": "Lăng Chủ tịch Hồ Chí Minh",
+    "place": "Ba Đình Square, Hà Nội",
+    "since": "Opened 29 August 1975",
+    "text": "The mausoleum stands on the square where Hồ Chí Minh read the Declaration of Independence on 2 September 1945."
+  },
+  "one-pillar": {
+    "name": "Chùa Một Cột",
+    "place": "Hà Nội",
+    "since": "First built in 1049",
+    "text": "A small wooden pagoda on a single stone pillar in a lotus pond. Emperor Lý Thái Tông had it built. The one you see today was restored in 1955."
+  },
+  "literature": {
+    "name": "Văn Miếu",
+    "place": "Hà Nội",
+    "since": "Founded in 1070",
+    "text": "A temple to Confucius, with stone turtles that carry the names of doctoral graduates. The pavilion with the round windows is Khuê Văn Các, built in 1805."
+  },
+  "sword-lake": {
+    "name": "Hồ Hoàn Kiếm (Hồ Gươm)",
+    "place": "Hà Nội",
+    "since": "Turtle Tower, 1886",
+    "text": "The name means “returned sword”. In the legend, King Lê Lợi gave his sword back to the Golden Turtle here."
+  },
+  "ha-long": {
+    "name": "Vịnh Hạ Long",
+    "place": "Quảng Ninh",
+    "since": "UNESCO World Heritage, 1994",
+    "text": "A bay with well over a thousand limestone islands, many of them topped with forest. The pair of rocks by the boats is Hòn Trống Mái, the fighting cocks."
+  },
+  "hue": {
+    "name": "Cố đô Huế",
+    "place": "Huế",
+    "since": "UNESCO World Heritage, 1993",
+    "text": "Huế became the capital of a unified Vietnam in 1802, under Emperor Gia Long. This is Ngọ Môn, the south gate of the Imperial City."
+  },
+  "golden-bridge": {
+    "name": "Cầu Vàng",
+    "place": "Bà Nà Hills, Đà Nẵng",
+    "since": "Opened in June 2018",
+    "text": "A footbridge 150 m long that seems to rest in two giant stone hands. The hands are really fibreglass and wire mesh."
+  },
+  "hoi-an": {
+    "name": "Phố cổ Hội An",
+    "place": "Hội An",
+    "since": "UNESCO World Heritage, 1999",
+    "text": "A trading port from the 15th to the 19th century, known today for its yellow houses and silk lanterns. Chùa Cầu, the covered bridge, dates from the early 17th century."
+  },
+  "my-son": {
+    "name": "Thánh địa Mỹ Sơn",
+    "place": "Near Hội An",
+    "since": "UNESCO World Heritage, 1999",
+    "text": "Hindu temples of red brick, built by the kings of Champa between the 4th and the 13th century."
+  },
+  "ben-thanh": {
+    "name": "Chợ Bến Thành",
+    "place": "Hồ Chí Minh City",
+    "since": "Finished in 1914",
+    "text": "The market in the middle of the city, easy to spot by its clock tower."
+  },
+  "ca-mau": {
+    "name": "Mũi Cà Mau",
+    "place": "Cà Mau",
+    "since": null,
+    "text": "Mangrove country near the southern tip of the mainland. The road from Hà Nội ends here."
+  }
+}

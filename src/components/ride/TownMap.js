@@ -6,14 +6,15 @@ import { Cross, Tick } from './icons';
 // The order here is the order of the numbers; projects come first, so they match their houses
 const GROUPS = [
   ['project', 'Projects', ['project']],
+  ['sight', 'Around Vietnam', ['landmark']],
   ['me', 'About me', ['job', 'about', 'skills', 'contact']],
   ['play', 'Things to do', ['race', 'bowling', 'lantern', 'bell', 'summit', 'view', 'pitch']],
 ];
 
 // Neighbours on the same street would cover each other, so nudge them apart
-const GAP = 0.038;
+const GAP = 0.043;
 const spread = (pins, ratio) => {
-  for (let round = 0; round < 40; round++) {
+  for (let round = 0; round < 120; round++) {
     pins.forEach((a, i) =>
       pins.slice(i + 1).forEach(b => {
         const dx = b.u - a.u || 0.001;
@@ -28,6 +29,9 @@ const spread = (pins, ratio) => {
         }
       }),
     );
+    pins.forEach(pin => {
+      pin.v = Math.min(pin.v, 0.97);
+    });
   }
   return pins;
 };

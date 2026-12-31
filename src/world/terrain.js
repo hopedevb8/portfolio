@@ -14,7 +14,17 @@ import {
   WORLD_W,
   WORLD_X0,
   WORLD_Z0,
+  BAY,
+  BEN_THANH,
   BOWLING,
+  CAPE,
+  HOI_AN,
+  HUE,
+  LITERATURE,
+  MAUSOLEUM,
+  MY_SON,
+  ONE_PILLAR,
+  SOUTH_AVENUE,
   FAIR,
   GRID_D,
   GRID_W,
@@ -31,7 +41,7 @@ import {
 import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { GLSL_NOISE, makeRng } from './util';
 
-const PX = 8; // mask pixels per world unit
+const PX = 6; // mask pixels per world unit
 const MASK_W = WORLD_W * PX;
 const MASK_H = WORLD_D * PX;
 
@@ -117,6 +127,22 @@ const paintMask = () => {
   circle('b', PAGODA.x, PAGODA.z, 8.4);
   circle('b', LIGHTHOUSE.x, LIGHTHOUSE.z, 4);
   circle('b', 151, 7, 6.5);
+  // Lawns between paths in front of the mausoleum
+  for (let i = 0; i < 7; i++) {
+    rect('b', MAUSOLEUM.x - 13.5 + i * 4.5, 103.4, 1.1, 8, 0.2);
+  }
+  [100, 103.4].forEach(z => rect('b', MAUSOLEUM.x, z, 28, 1.1, 0.2));
+  rect('b', MAUSOLEUM.x, 106.6, 30, 2.4, 0.3);
+  rect('b', ONE_PILLAR.x, ONE_PILLAR.z + 10.2, 12, 5, 0.5);
+  rect('b', LITERATURE.x, LITERATURE.z + 3.5, 13, 17, 0.5);
+  circle('b', BAY.x, BAY.z, 9);
+  rect('b', HUE.x, HUE.z + 6.5, 28, 15, 0.6);
+  rect('b', HOI_AN.x - 1, HOI_AN.z - 1, 42, 9, 0.5);
+  rect('b', HOI_AN.x - 1, SOUTH_AVENUE + 3.6, 42, 3, 0.5);
+  circle('b', MY_SON.x, MY_SON.z, 8.5);
+  rect('b', MY_SON.x, MY_SON.z + 10, 3, 8, 0.4);
+  rect('b', BEN_THANH.x, BEN_THANH.z + 1, 30, 21, 0.6);
+  circle('b', CAPE.x, CAPE.z, 6.5);
   rect('b', BOWLING.x, BOWLING.z, BOWLING.w + 3, BOWLING.d + 4, 1);
 
   // Rice on the mountain, painted small and scaled up so its edges stay soft
@@ -182,7 +208,7 @@ export const createTerrain = shared => {
 
   // Tiles, so whatever is off screen costs nothing. The terraced mountain gets a finer mesh.
   const TILES_X = 10;
-  const TILES_Z = 6;
+  const TILES_Z = 10;
   const tileW = WORLD_W / TILES_X;
   const tileD = WORLD_D / TILES_Z;
   const tile = (cx, cz) => {
@@ -243,7 +269,7 @@ float n1 = vnoise(vW.xz * 0.22);
 float n2 = vnoise(vW.xz * 1.9);
 float n3 = vnoise(vW.xz * 7.0);
 float wob = (n2 - 0.5) * 0.16;
-float country = max(step(12.0, vW.z) * step(abs(vW.x), 95.0), step(vW.z, -54.0));
+float country = max(max(step(12.0, vW.z) * step(abs(vW.x), 95.0) * step(vW.z, 56.0), step(vW.z, -54.0)), step(190.0, vW.z) * step(vW.x, -36.0));
 float broad = vnoise(vW.xz * 0.05 + 3.0);
 vec3 col = mix(hex(0x4f8a2f), hex(0x86b33c), n1 * 0.6 + n2 * 0.4);
 col = mix(col, hex(0xa9b24a), smoothstep(0.55, 0.85, broad) * 0.6);

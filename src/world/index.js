@@ -8,7 +8,11 @@ import {
   DRAGON,
   FAIR,
   RAIL_Z,
+  COVERED,
+  GOLDEN,
+  LONG_BIEN,
   START,
+  VIEWS,
   WATER_Y,
   WORLD_D,
   WORLD_W,
@@ -29,7 +33,7 @@ import { ALL, reveal, teachReveal } from './reveal';
 import { SignAtlas } from './signs';
 import { createGrass, createTerrain, createWater } from './terrain';
 import { createTown } from './town';
-import { clamp, damp, lerp } from './util';
+import { clamp, damp, lerp, smoothstep } from './util';
 
 // The round patch of paving the bike waits on, which is all there is to see at first
 const PATCH = 5.7;
@@ -245,7 +249,18 @@ export const createWorld = async ({
 
   // Camera
   const focus = new THREE.Vector3(START.x, 0, START.z);
-  const look = { az: 0.42, zoom: 1, intro: reduced ? 1 : 0, shift: 0, wantShift: 0 };
+  const sight = new THREE.Vector3();
+  // `away`, `pull` and `tilt` are how the camera makes room for a sight nearby
+  const look = {
+    az: 0.42,
+    zoom: 1,
+    intro: reduced ? 1 : 0,
+    shift: 0,
+    wantShift: 0,
+    away: 1,
+    pull: 0,
+    tilt: 0.76,
+  };
   let width = 1;
   let height = 1;
 
@@ -397,6 +412,24 @@ export const createWorld = async ({
   let distance = 40;
   const moveCamera = dt => {
     const { pos, vel, speed } = bike.state;
+    // Closest sight, and how much of a say it has in where we look
+    let view = null;
+    let pull = 0;
+    VIEWS.forEach(v => {
+      const w = 1 - smoothstep(v.reach * 0.55, v.reach, Math.hypot(pos.x - v.x, pos.z - v.z));
+      if (w > pull) {
+        pull = w;
+        view = v;
+      }
+    });
+    const room = camera.aspect < 1 ? 0.45 : 1;
+    look.away = damp(look.away, view ? 1 + (view.zoom - 1) * pull * room : 1, 2, dt);
+    look.tilt = damp(look.tilt, view ? lerp(0.76, view.tilt, pull) : 0.76, 2, dt);
+    look.pull = damp(look.pull, pull * 0.5, 2, dt);
+    if (view) {
+      const rate = look.pull < 0.02 ? 1e3 : 2; // nobody is looking there yet
+      sight.set(...view.to.map((n, i) => damp(sight.getComponent(i), n, rate, dt)));
+    }
     const k = playing ? 5 : 30;
     focus.x = damp(focus.x, pos.x + vel.x * 0.32, k, dt);
     focus.z = damp(focus.z, pos.z + vel.z * 0.32, k, dt);
@@ -408,10 +441,10 @@ export const createWorld = async ({
     const tall = clamp(1.25 / camera.aspect, 1, 1.75);
     distance = lerp(
       27 * clamp(1.5 / camera.aspect, 1, 1.75),
-      (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * tall,
+      (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * look.away * tall,
       t,
     );
-    const elevation = lerp(0.5, 0.76, t);
+    const elevation = lerp(0.5, look.tilt, t);
     const az = lerp(look.az + 0.75, look.az, t);
     look.shift = damp(look.shift, look.wantShift, 5, dt);
     eye
@@ -422,6 +455,7 @@ export const createWorld = async ({
       )
       .multiplyScalar(distance);
     aimAt.set(focus.x, focus.y + lerp(1.5, 0.6, t), focus.z - 3.4 * t);
+    aimAt.lerp(sight, look.pull * t);
     camera.position.copy(aimAt).add(eye);
     camera.lookAt(aimAt);
     const side = lerp(camera.aspect < 1 ? 0 : -0.17, look.shift, t);
@@ -764,7 +798,10 @@ export const createWorld = async ({
           } else if (h < -0.15) {
             c = [240, 215, 160];
           } else if (r > 0.5) {
-            c = (z > 12 && Math.abs(x) < 95) || z < -54 ? [205, 124, 72] : [104, 116, 140];
+            c =
+              (z > 12 && z < 56 && Math.abs(x) < 95) || z < -54 || (z > 190 && x < -36)
+                ? [205, 124, 72]
+                : [104, 116, 140];
           } else if (g > 0.5) {
             c = [206, 204, 84];
           } else if (p > 0.5) {
@@ -789,6 +826,13 @@ export const createWorld = async ({
       ctx.fillRect(X(-108), Zed(-8.8), 34 * k, 5.6 * k);
       ctx.fillStyle = '#f5b921';
       ctx.fillRect(X(76), Zed(-9.5), 40 * k, 7 * k);
+      const span = b =>
+        ctx.fillRect(X(b.x - b.width / 2), Zed(b.z - b.half), b.width * k, b.half * 2 * k);
+      span(GOLDEN);
+      ctx.fillStyle = '#7d6a60';
+      span(LONG_BIEN);
+      ctx.fillStyle = '#a53c25';
+      ctx.fillRect(X(COVERED.x - COVERED.half), Zed(COVERED.z - 2.4), 11.2 * k, 4.8 * k);
       ctx.fillStyle = '#c9563a';
       town.colliders
         .filter(c => c.hx > 2 && c.hz > 2)

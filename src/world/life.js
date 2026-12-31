@@ -6,6 +6,12 @@ import {
   LOTUS,
   RAIL_Z,
   SOUTH_ROAD,
+  BAY,
+  CAPE,
+  GOLDEN,
+  HANOI_ROAD,
+  LONG_BIEN,
+  SOUTH_AVENUE,
   START,
   STREET_A,
   STREET_B,
@@ -242,8 +248,32 @@ const createTraffic = (scene, material, rng, count) => {
       ]),
     ),
     route(thereAndBack(CLIMB.slice(1, -2))),
+    route(
+      thereAndBack([
+        [LONG_BIEN.x, SOUTH_ROAD + 4],
+        [LONG_BIEN.x, HANOI_ROAD],
+        [44, HANOI_ROAD],
+        [58, 106.4],
+        [98, 105],
+        [BAY.x - 4, BAY.z],
+      ]),
+    ),
+    route(
+      thereAndBack([
+        [-66, HANOI_ROAD],
+        [24, HANOI_ROAD],
+        [18, 128],
+        [14.6, 146],
+        [23, 157.6],
+        [GOLDEN.x, 159],
+        [GOLDEN.x, SOUTH_AVENUE],
+        [-50, SOUTH_AVENUE],
+        [-76, 223],
+        [CAPE.x + 8, CAPE.z + 0.6],
+      ]),
+    ),
   ];
-  const share = [0, 1, 5, 2, 3, 0, 4, 5, 1, 6, 2, 3, 5, 0, 4, 1, 6, 5];
+  const share = [0, 1, 5, 2, 3, 7, 4, 8, 1, 6, 8, 3, 5, 0, 4, 1, 6, 5, 7, 8, 0, 2, 8, 5, 8];
   const paints = [
     '#e2452f',
     '#2f73d0',
@@ -461,6 +491,30 @@ const createPeople = (scene, material, rng, count) => {
     [
       [46, 34],
       [60, 34],
+    ],
+    [
+      [-18, HANOI_ROAD + 3.2],
+      [12, HANOI_ROAD + 3.2],
+    ],
+    [
+      [18, 104.6],
+      [27, 104.6],
+    ],
+    [
+      [BAY.x - 3, BAY.z + 5],
+      [BAY.x + 9, BAY.z + 3],
+    ],
+    [
+      [32, 153.4],
+      [48, 153.4],
+    ],
+    [
+      [23, SOUTH_AVENUE - 5],
+      [62, SOUTH_AVENUE - 5],
+    ],
+    [
+      [-26, SOUTH_AVENUE - 5],
+      [-3, SOUTH_AVENUE - 5],
     ],
   ];
   const shirts = [
@@ -1148,8 +1202,8 @@ ${REVEAL_CUT}
 /** Everybody and everything that moves on its own. */
 export const createLife = (scene, materials, shared, { small, on }) => {
   const rng = makeRng(88);
-  const traffic = createTraffic(scene, materials.solid, rng, small ? 9 : 18);
-  const people = createPeople(scene, materials.solid, rng, small ? 24 : 54);
+  const traffic = createTraffic(scene, materials.solid, rng, small ? 11 : 25);
+  const people = createPeople(scene, materials.solid, rng, small ? 30 : 74);
   const fowl = createFowl(scene, materials.solid, rng);
   const wings = createWings(scene, shared, rng);
   const air = createAir(scene, shared, small);
