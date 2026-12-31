@@ -1,10 +1,21 @@
 import * as THREE from 'three';
 import { Builder } from '../builder';
-import { BAY, HANOI_ROAD, HUE, LONG_BIEN, MAUSOLEUM, SOUTH_AVENUE, WATER_Y } from '../layout';
+import {
+  BAY,
+  CAPE_POLE,
+  FLAG_POLE,
+  HANOI_ROAD,
+  HUE,
+  LONG_BIEN,
+  MAUSOLEUM,
+  SOUTH_AVENUE,
+  WATER_Y,
+} from '../layout';
 import { lampPost } from '../town';
 import { makeRng } from '../util';
 import { buildNorth } from './north';
 import { buildSouth } from './south';
+import { createFlag, createNet } from './ward';
 
 /** The country in miniature, south of the town. Adds to the same lists the town does. */
 export const createVietnam = (b, ctx) => {
@@ -17,6 +28,27 @@ export const createVietnam = (b, ctx) => {
   [HUE.x - 8, HUE.x + 8].forEach(x => lampPost(props, lamps, x, HUE.z + 12, 1));
   [-27, 0, 69.5, -46, -70].forEach(x => lampPost(props, lamps, x, SOUTH_AVENUE - 3.8, 1));
   lamps.push([BAY.x, BAY.z, 6], [MAUSOLEUM.x, MAUSOLEUM.z + 11, 7]);
+};
+
+/** What moves at the mausoleum and the cape: two flags, and the net round the lawns. */
+export const createGuards = (scene, shared) => {
+  const flags = [FLAG_POLE, CAPE_POLE].map(pole =>
+    createFlag(scene, shared, {
+      x: pole.x,
+      y: pole.h - 0.25,
+      z: pole.z,
+      w: pole.w,
+      blow: pole.blow,
+    }),
+  );
+  const ward = createNet(scene);
+  return {
+    touch: ward.touch,
+    update(time, dt) {
+      flags.forEach(wave => wave(time));
+      ward.update(dt);
+    },
+  };
 };
 
 const buildJunk = b => {

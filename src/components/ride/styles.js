@@ -293,6 +293,20 @@ export const Hud = styled.div`
     transform: translateX(-50%);
   }
 
+  .warning {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+
+  .sign {
+    flex: none;
+    width: 34px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   .prompt {
     position: absolute;
     left: 50%;
@@ -403,7 +417,7 @@ export const Hud = styled.div`
   /* Not enough width for the key list and the prompt side by side */
   @media (max-width: 1080px) {
     .keys ~ .prompt {
-      bottom: calc(var(--bottom) + 202px);
+      bottom: calc(var(--bottom) + 238px);
     }
   }
 
@@ -451,7 +465,7 @@ export const Hud = styled.div`
     }
   }
 
-  @media (max-width: 350px) {
+  @media (max-width: 385px) {
     .tool {
       min-width: 40px;
       padding: 0 8px;
@@ -460,9 +474,26 @@ export const Hud = styled.div`
     .icon {
       padding: 0;
     }
+  }
+
+  @media (max-width: 350px) {
+    .tool {
+      min-width: 36px;
+      padding: 0 7px;
+      font-size: 0.875rem;
+    }
+
+    .icon {
+      padding: 0;
+    }
 
     .plate {
-      min-width: 82px;
+      min-width: 74px;
+      padding: 6px 4px 5px;
+    }
+
+    .plate span {
+      font-size: 0.75rem;
     }
   }
 `;

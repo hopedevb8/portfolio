@@ -201,7 +201,19 @@ export const createWorld = async ({
       }
     }
   };
+  // The fence round the mausoleum: it warns, and warns again only if you stay against it
+  let warned = 0;
+  bike.events.ward = (x, z, power) => {
+    if (warned > 0 && !(power > 3 && warned < 0.9)) {
+      return;
+    }
+    warned = 1.5;
+    town.ward(x, bike.state.pos.y + 0.8, z, power);
+    audio.ward();
+    on.ward();
+  };
   const updateQuiver = dt => {
+    warned -= dt;
     if (quiver) {
       quiver.t += dt;
       const now = Math.exp(-quiver.t * 2.4) * Math.sin(quiver.t * 15);
@@ -254,6 +266,8 @@ export const createWorld = async ({
   const look = {
     az: 0.42,
     zoom: 1,
+    wide: 1, // how much further back than usual the rider has asked to be
+    wantWide: 1,
     intro: reduced ? 1 : 0,
     shift: 0,
     wantShift: 0,
@@ -430,6 +444,7 @@ export const createWorld = async ({
       const rate = look.pull < 0.02 ? 1e3 : 2; // nobody is looking there yet
       sight.set(...view.to.map((n, i) => damp(sight.getComponent(i), n, rate, dt)));
     }
+    look.wide = damp(look.wide, look.wantWide, 3.2, dt);
     const k = playing ? 5 : 30;
     focus.x = damp(focus.x, pos.x + vel.x * 0.32, k, dt);
     focus.z = damp(focus.z, pos.z + vel.z * 0.32, k, dt);
@@ -439,12 +454,14 @@ export const createWorld = async ({
     }
     const t = look.intro * look.intro * (3 - 2 * look.intro);
     const tall = clamp(1.25 / camera.aspect, 1, 1.75);
+    // Far enough back there is no need to make room for a sight
+    const wide = Math.max(look.wide, 1 + (look.wide - 1) * 0.6 + (look.away - 1));
     distance = lerp(
       27 * clamp(1.5 / camera.aspect, 1, 1.75),
-      (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * look.away * tall,
+      Math.min(150, (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * wide * tall),
       t,
     );
-    const elevation = lerp(0.5, look.tilt, t);
+    const elevation = lerp(0.5, look.tilt + (look.wide - 1) * 0.05, t);
     const az = lerp(look.az + 0.75, look.az, t);
     look.shift = damp(look.shift, look.wantShift, 5, dt);
     eye
@@ -607,7 +624,7 @@ export const createWorld = async ({
     props.update(dt, bike);
     updateQuiver(dt);
     const time = shared.time.value;
-    town.update(time);
+    town.update(time, dt);
     machines.update(time, dt);
     life.update(dt, bike, focus);
     life.traffic.forEach((r, i) => {
@@ -748,6 +765,12 @@ export const createWorld = async ({
     setBoost(value) {
       boostButton = value;
     },
+    /** How far back the camera stays: 1 is the usual distance. */
+    setView(value) {
+      look.wantWide = value;
+      grass.userData.spread(value);
+      mood.spread(value);
+    },
     /** Slides the view aside so an open panel doesn't cover the bike. */
     setPanel(open) {
       look.wantShift = open ? 0.17 : 0;
@@ -835,7 +858,7 @@ export const createWorld = async ({
       ctx.fillRect(X(COVERED.x - COVERED.half), Zed(COVERED.z - 2.4), 11.2 * k, 4.8 * k);
       ctx.fillStyle = '#c9563a';
       town.colliders
-        .filter(c => c.hx > 2 && c.hz > 2)
+        .filter(c => c.hx > 2 && c.hz > 2 && !c.ward)
         .forEach(c => ctx.fillRect(X(c.x - c.hx), Zed(c.z - c.hz), c.hx * 2 * k, c.hz * 2 * k));
     },
     // Lets a test advance time without waiting for frames

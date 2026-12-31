@@ -29,6 +29,8 @@ export const BRIDGES = [BRIDGE, DRAGON, RED_BRIDGE, LONG_BIEN, GOLDEN, COVERED];
 export const HANOI_ROAD = 110;
 export const SOUTH_AVENUE = 222;
 export const MAUSOLEUM = { x: -52, z: 90 };
+export const WARD = { x: -51.2, z: 92.7, hx: 21.8, hz: 12.7 }; // its lawns, fenced off
+export const FLAG_POLE = { x: -52, z: 102.6, h: 14.6, w: 4.2, blow: 2.95 };
 export const ONE_PILLAR = { x: -4, z: 95 };
 export const LITERATURE = { x: 22, z: 95 };
 export const SWORD_LAKE = { x: -6, z: 121 };
@@ -39,6 +41,7 @@ export const HOI_AN = { x: 44, z: 215 };
 export const MY_SON = { x: 80, z: 207 };
 export const BEN_THANH = { x: -14, z: 208 };
 export const CAPE = { x: -105, z: 225 };
+export const CAPE_POLE = { x: -106.07, z: 221.8, h: 12.6, w: 2.1 };
 
 export const RAIL_Z = -50;
 export const HILLS = [
@@ -59,11 +62,11 @@ export const LOTUS = { x: 4, z: -88, r: 11 };
  * reach, how much further away, and how steeply it looks down.
  */
 export const VIEWS = [
-  { x: -24, z: 64, reach: 25, to: [-24, 2, 64], zoom: 1.3, tilt: 0.6 },
-  { x: -52, z: 110, reach: 23, to: [-52, 5, 98], zoom: 1.4, tilt: 0.56 },
-  { x: -18, z: 111, reach: 9, to: [-9, 0, 119], zoom: 1.2, tilt: 0.7 },
-  { x: -4, z: 107, reach: 12, to: [-4, 3, 98], zoom: 1.12, tilt: 0.62 },
-  { x: 22, z: 105, reach: 13, to: [22, 5, 97], zoom: 1.12, tilt: 0.62 },
+  { x: -24, z: 64, reach: 25, to: [-24, 3, 64], zoom: 1.35, tilt: 0.52 },
+  { x: -52, z: 110, reach: 23, to: [-52, 7, 97], zoom: 1.75, tilt: 0.46 },
+  { x: -16, z: 111, reach: 11, to: [-7, 1, 125], zoom: 1.45, tilt: 0.62 },
+  { x: -4, z: 107, reach: 12, to: [-4, 4, 98], zoom: 1.15, tilt: 0.46 },
+  { x: 22, z: 105, reach: 13, to: [22, 5.5, 97], zoom: 1.15, tilt: 0.42 },
   { x: 106, z: 104, reach: 27, to: [112, 7, 86], zoom: 1.65, tilt: 0.4 },
   { x: 40, z: 155, reach: 19, to: [40, 4, 149], zoom: 1.45, tilt: 0.58 },
   { x: 40, z: 187, reach: 20, to: [40, 2, 184], zoom: 1.25, tilt: 0.55 },
@@ -367,7 +370,7 @@ export const terraceAt = (x, z) => {
 };
 
 const PONDS = [
-  { ...ONE_PILLAR, rx: 7.2, rz: 7.2 },
+  { ...ONE_PILLAR, rx: 7.6, rz: 7.6, square: true },
   { ...SWORD_LAKE, rx: 17, rz: 7 },
   { x: 60, z: 156, rx: 8, rz: 6 },
 ];
@@ -379,6 +382,10 @@ const shape = (x, z) => {
   let pond = Math.hypot(x - LOTUS.x, (z - LOTUS.z) * 1.4) - LOTUS.r;
   if (z > 70) {
     PONDS.forEach(p => {
+      if (p.square) {
+        pond = Math.min(pond, Math.max(Math.abs(x - p.x) - p.rx, Math.abs(z - p.z) - p.rz));
+        return;
+      }
       const r = Math.min(p.rx, p.rz);
       pond = Math.min(pond, Math.hypot((x - p.x) / p.rx, (z - p.z) / p.rz) * r - r);
     });

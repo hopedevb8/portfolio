@@ -174,6 +174,10 @@ export const createAudio = () => {
     cluck: live(() =>
       [0, 0.09, 0.2].forEach(t => tone(700 + Math.random() * 300, t, 0.07, 'square', 0.022)),
     ),
+    ward: live(() => {
+      tone(784, 0, 0.3, 'sine', 0.13);
+      tone(587, 0.17, 0.5, 'sine', 0.13);
+    }),
     yelp: live(() => tone(520 + Math.random() * 300, 0, 0.16, 'triangle', 0.09)),
     drum: live((gain, high) => tone(high ? 180 : 92, 0, 0.24, 'sine', gain * 0.5)),
     munch: live(() => [880, 1175].forEach((f, i) => tone(f, i * 0.07, 0.2))),

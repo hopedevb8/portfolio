@@ -5,7 +5,7 @@ import { useRoad, useWork } from '../profile/data';
 import Panel from './Panel';
 import TownMap from './TownMap';
 import Touch from './Touch';
-import { Icon } from './icons';
+import { Icon, Warning } from './icons';
 import { Hud, Intro, Stage } from './styles';
 
 const read = (key, fallback) => {
@@ -42,6 +42,13 @@ const SKIES = {
   ],
 };
 
+// How far back the camera stays, what it's called, and the frame its icon draws round the bike
+const VIEWS = [
+  [1, 'Normal view', 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'],
+  [1.7, 'Wide view', 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M12 9v6M9 12h6'],
+  [2.25, 'Widest view', 'M10 10H5M10 10V5M14 10h5M14 10V5M10 14H5M10 14v5M14 14h5M14 14v5'],
+];
+
 // What Enter does at each kind of place
 const ACTIONS = {
   job: 'Read this stone',
@@ -59,6 +66,7 @@ const KEYS = [
   [['W', 'A', 'S', 'D'], 'Ride (or arrow keys)'],
   [['Shift'], 'Go faster'],
   [['Space'], 'Brake'],
+  [['V'], 'Wider view'],
   [['H'], 'Horn'],
   [['R'], 'Back to the gate'],
 ];
@@ -91,12 +99,15 @@ const Ride = () => {
   const [sound, setSound] = useState(true);
   const [touch, setTouch] = useState(false);
   const [help, setHelp] = useState(true);
+  const [view, setView] = useState(0);
   const [note, setNote] = useState('');
+  const [warning, setWarning] = useState(false);
   const noteTimer = useRef(0);
 
-  const say = useCallback((text, time = 3200) => {
+  const say = useCallback((text, time = 3200, warn = false) => {
     clearTimeout(noteTimer.current);
     setNote(text);
+    setWarning(warn);
     noteTimer.current = setTimeout(() => setNote(''), time);
   }, []);
 
@@ -142,6 +153,7 @@ const Ride = () => {
               }
             },
             splash: () => say('Splash! You’ll be back on the road in a second.'),
+            ward: () => say('Please stay outside. This is the Ho Chi Minh Mausoleum.', 3600, true),
             goal: () => say('Goal!'),
             train: () => say('Careful, the train won’t stop.'),
             pins: (hit, all) => say(hit === all ? 'Strike!' : `${hit} of ${all} pins down`),
@@ -182,6 +194,9 @@ const Ride = () => {
         if (window.location.hash === '#debug') {
           window.ride = made;
         }
+        const wide = VIEWS[read('ride-view', 0)] ? read('ride-view', 0) : 0;
+        made.setView(VIEWS[wide][0]);
+        setView(wide);
         setDelivered(saved);
         setSky(made.sky());
         setTreats(list(read('ride-treats')));
@@ -215,6 +230,14 @@ const Ride = () => {
     }
   }, [near, open]);
 
+  const nextView = (view + 1) % VIEWS.length;
+  const changeView = useCallback(() => {
+    world.current.setView(VIEWS[nextView][0]);
+    setView(nextView);
+    save('ride-view', nextView);
+    say(VIEWS[nextView][1], 1600);
+  }, [nextView, say]);
+
   useEffect(() => {
     const onKey = event => {
       if (event.key === 'Escape') {
@@ -222,11 +245,13 @@ const Ride = () => {
         setMap(false);
       } else if (event.code === 'KeyM' && playing && !event.metaKey && !event.ctrlKey) {
         setMap(value => !value);
+      } else if (event.code === 'KeyV' && playing && !event.metaKey && !event.ctrlKey) {
+        changeView();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [playing]);
+  }, [playing, changeView]);
 
   useEffect(() => {
     if (!playing) {
@@ -330,6 +355,17 @@ const Ride = () => {
               <button
                 className="tool icon"
                 type="button"
+                onClick={event => {
+                  changeView();
+                  event.currentTarget.blur();
+                }}
+                aria-label={`Change to ${VIEWS[nextView][1].toLowerCase()}`}
+                title={`Change to ${VIEWS[nextView][1].toLowerCase()}`}>
+                <Icon d={VIEWS[nextView][2]} />
+              </button>
+              <button
+                className="tool icon"
+                type="button"
                 onClick={changeSky}
                 aria-label={`Change to ${nextSky}`}
                 title={`Change to ${nextSky}`}>
@@ -365,7 +401,8 @@ const Ride = () => {
           </div>
         )}
         {note && (
-          <p className="note" role="status">
+          <p className={warning ? 'note warning' : 'note'} role={warning ? 'alert' : 'status'}>
+            {warning && <Warning />}
             {note}
           </p>
         )}

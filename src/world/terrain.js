@@ -432,11 +432,14 @@ export const createGrass = (terrain, shared, count, small) => {
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
   geometry.instanceCount = count;
 
+  // The patch grows with the view, its blades wider to cover the same share of the ground
+  const size = { value: SIZE };
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       uMask: { value: terrain.mask },
       uHeight: { value: terrain.heightMap },
+      uSize: size,
       uTime: shared.time,
       uFocus: shared.focus,
       uBike: shared.bike,
@@ -447,7 +450,7 @@ export const createGrass = (terrain, shared, count, small) => {
         '#include <common>',
         `#include <common>
 attribute vec4 aSeed;
-uniform sampler2D uMask, uHeight; uniform float uTime; uniform vec2 uFocus, uRight; uniform vec3 uBike;
+uniform sampler2D uMask, uHeight; uniform float uTime, uSize; uniform vec2 uFocus, uRight; uniform vec3 uBike;
 varying vec2 vAt; varying float vTip; varying float vRice; varying float vTone;
 ${GLSL_NOISE}`,
       )
@@ -455,8 +458,9 @@ ${GLSL_NOISE}`,
       .replace(
         '#include <begin_vertex>',
         `
-vec2 at = mod(aSeed.xy * ${SIZE}.0 - uFocus, ${SIZE}.0) - ${SIZE / 2}.0;
-vec2 fade2 = smoothstep(${SIZE / 2}.0, ${SIZE / 2 - 7}.0, abs(at));
+vec2 at = mod(aSeed.xy * uSize - uFocus, uSize) - uSize * 0.5;
+vec2 fade2 = smoothstep(uSize * 0.5, uSize * 0.42, abs(at));
+float stout = uSize / ${SIZE}.0;
 at += uFocus;
 vec2 guv = ${UV('at.x', 'at.y')};
 vec3 gm = texture2D(uMask, guv).rgb;
@@ -476,7 +480,7 @@ float press = (1.0 - smoothstep(0.5, 1.9, length(away))) * step(abs(uBike.y - gh
 bend += normalize(away + 0.001) * press * 1.1;
 float k = position.y;
 vec3 transformed = vec3(at.x, gh, at.y);
-transformed.xz += uRight * position.x * mix(0.27, 0.16, rice) * s;
+transformed.xz += uRight * position.x * mix(0.27, 0.16, rice) * s * stout;
 transformed.xz += bend * k * tall * s;
 transformed.y += k * tall * s * (1.0 - press * 0.6);
 vAt = at; vTip = k; vRice = rice; vTone = vnoise(at * 0.22) * 0.75 + aSeed.w * 0.35;`,
@@ -509,5 +513,8 @@ diffuseColor.rgb = mix(root, tip, vTip * vTip * 0.35 + vTip * 0.65) * (1.0 - clo
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
+  mesh.userData.spread = k => {
+    size.value = SIZE * k;
+  };
   return mesh;
 };

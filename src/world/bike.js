@@ -332,11 +332,12 @@ export const createBike = (scene, renderer, materials, colliders) => {
     nodV: 0,
   };
   const forward = new THREE.Vector3();
-  const events = { hit: () => {}, land: () => {} };
+  const events = { hit: () => {}, land: () => {}, ward: () => {} };
 
   const collide = () => {
     let hit = 0;
     let what = null;
+    let ward = null;
     [0.75, -0.75].forEach(offset => {
       const px = s.pos.x + forward.x * offset;
       const pz = s.pos.z + forward.z * offset;
@@ -382,9 +383,13 @@ export const createBike = (scene, renderer, materials, colliders) => {
           s.pos.x += nx * depth;
           s.pos.z += nz * depth;
           const into = s.vel.x * nx + s.vel.z * nz;
+          if (c.ward) {
+            ward = { x: px - nx * R, z: pz - nz * R, into: Math.max(0, -into) };
+          }
           if (into < 0) {
-            s.vel.x -= nx * into * 1.35;
-            s.vel.z -= nz * into * 1.35;
+            const give = c.ward ? 1.8 : 1.35; // a net throws you back
+            s.vel.x -= nx * into * give;
+            s.vel.z -= nz * into * give;
             if (-into > hit) {
               hit = -into;
               what = c;
@@ -393,7 +398,9 @@ export const createBike = (scene, renderer, materials, colliders) => {
         }
       });
     });
-    if (hit > 1.5) {
+    if (ward) {
+      events.ward(ward.x, ward.z, ward.into);
+    } else if (hit > 1.5) {
       s.nodV -= hit * 0.3;
       events.hit(hit, what);
     }

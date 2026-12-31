@@ -24,7 +24,7 @@ import { STONES, table } from './loose';
 import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
 import { RACE_START } from './games';
 import { createRegions } from './regions';
-import { createJunks, createVietnam } from './vietnam';
+import { createGuards, createJunks, createVietnam } from './vietnam';
 import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { clamp, makeRng } from './util';
 
@@ -1264,6 +1264,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
   const moveLight = createLampPools(scene, shared, lamps);
   const boats = createBoats(scene, materials, signs, data.skills);
   const sail = createJunks(scene, materials);
+  const guards = createGuards(scene, shared);
 
   return {
     mouth,
@@ -1272,8 +1273,10 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     moveLight,
     places,
     props,
-    update(time) {
+    ward: guards.touch,
+    update(time, dt) {
       sail(time);
+      guards.update(time, dt);
       boats.forEach(({ group, phase, y, ry }) => {
         group.position.y = y + Math.sin(time * 1.1 + phase) * 0.07;
         group.rotation.set(

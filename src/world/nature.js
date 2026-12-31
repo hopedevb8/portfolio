@@ -182,32 +182,59 @@ export const rocks = (props, x, z, size, rng, kinds) => {
   }
 };
 
-/** Hạ Long style limestone, green on top. */
+/** A limestone tower: sheer grooved sides, a leaning uneven crown, undercut by the tide. */
 export const karst = (b, clusters, x, z, r, h, rng) => {
-  const rings = 7;
-  const g = new THREE.CylinderGeometry(1, 1, 1, 13, rings, false);
+  const rings = 8;
+  const around = 19;
+  const g = new THREE.CylinderGeometry(1, 1, 1, around, rings, false);
   const p = g.attributes.position;
-  const bumps = Array.from({ length: 14 * 9 }, () => rng());
+  // Each groove runs the whole way up; no two stones along it are quite alike
+  const grooves = Array.from({ length: around }, (_, i) => (i % 3 ? 0.08 : -0.16) + rng() * 0.24);
+  const nudge = Array.from({ length: around * (rings + 1) }, () => [rng(), rng(), rng()]);
+  const [leanX, leanZ, oval] = [(rng() - 0.5) * 0.3, (rng() - 0.5) * 0.2, 0.82 + rng() * 0.3];
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) + 0.5;
     const a = Math.atan2(p.getZ(i), p.getX(i));
     const flat = Math.hypot(p.getX(i), p.getZ(i));
-    const slot =
-      ((Math.round(((a + Math.PI) / (Math.PI * 2)) * 13) % 13) + Math.round(t * rings) * 13) %
-      bumps.length;
+    const slot = Math.round(((a + Math.PI) / (Math.PI * 2)) * around) % around;
+    const [n0, n1, n2] = nudge[slot + Math.round(t * rings) * around];
     const swell =
       flat *
       r *
-      (0.86 + Math.sin(t * 2.6 + 0.5) * 0.24 + (bumps[slot] - 0.5) * 0.36) *
-      (1 - Math.pow(t, 5) * 0.45);
+      (t < 0.1 ? 0.88 : 1) *
+      (0.93 + grooves[slot] + n0 * 0.16 - t * 0.12) *
+      (1 - Math.max(0, t - 0.68) ** 1.5 * 2.4);
+    const turn = a + (n1 - 0.5) * 0.3 * flat;
+    const loose = t > 0 && flat > 0.1 ? (n2 - 0.5) * h * (t > 0.95 ? 0.2 : 0.09) : 0;
     p.setXYZ(
       i,
-      Math.cos(a) * swell,
-      t * h + (flat > 0.1 ? (bumps[(slot + 5) % bumps.length] - 0.5) * h * 0.07 : 0),
-      Math.sin(a) * swell,
+      Math.cos(turn) * swell * oval + leanX * r * t * t,
+      t * h + loose,
+      (Math.sin(turn) * swell) / oval + leanZ * r * t * t,
     );
   }
-  b.add(g, '#b8b3b4', x, -2, z, { flat: true, ao: 0.62 });
+  b.add(g, ['#c6c6a4', '#cfcaa9', '#bcc09f'][Math.floor(rng() * 3)], x, -2, z, {
+    flat: true,
+    ao: 0.62,
+  });
+  // Pale streaks where the rock face has split off
+  for (let i = 0; i < 5; i++) {
+    const a = rng() * Math.PI * 2;
+    const y = h * (0.25 + rng() * 0.3);
+    b.box(
+      '#dcd8c6',
+      0.7 + rng() * 0.9,
+      h * (0.12 + rng() * 0.16),
+      0.5,
+      x + Math.cos(a) * r * 0.93 * oval,
+      y,
+      z + (Math.sin(a) * r * 0.93) / oval,
+      {
+        ry: -a + Math.PI / 2,
+        ao: 0.9,
+      },
+    );
+  }
   const n = Math.round(4 + r * 1.6);
   for (let i = 0; i < n; i++) {
     const a = rng() * Math.PI * 2;
