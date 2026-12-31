@@ -51,107 +51,92 @@ export const Stage = styled.main`
   }
 `;
 
-/* The first thing people read, set like the street plates in the town */
-export const Intro = styled.section`
-  ${plate};
-  position: absolute;
-  left: clamp(20px, 6vw, 96px);
-  top: 50%;
-  width: min(480px, calc(100% - 40px));
-  padding: clamp(28px, 3vw, 40px);
-  border-radius: 10px;
-  transform: translateY(-50%);
+const keycaps = css`
+  kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    border: 1.5px solid currentColor;
+    border-bottom-width: 3px;
+    border-radius: 5px;
+    font: 600 0.8125rem/1 var(--text);
+  }
+`;
 
-  > * {
-    position: relative;
+/* Before the first move: a name beside the bike, and how to set off */
+export const Intro = styled.section`
+  ${keycaps};
+  position: absolute;
+  left: clamp(24px, 8vw, 128px);
+  top: 50%;
+  max-width: calc(100% - 48px);
+  font-size: 1.125rem;
+  transform: translateY(-50%);
+  transition: color 0.7s;
+  pointer-events: none;
+
+  &.night {
+    color: #fff;
   }
 
   h1 {
-    margin: 0;
-    font: 400 clamp(2.6rem, 5vw, 4rem) / 1 var(--display);
+    margin: 0 0 10px;
+    font: 400 clamp(2.8rem, 6vw, 5.4rem) / 0.95 var(--display);
   }
 
-  .role {
-    margin-top: 8px;
-    font-weight: 600;
-  }
-
-  .role + p {
+  .failed {
+    max-width: 24em;
     margin-top: 18px;
   }
 
-  .go {
+  a {
+    font-weight: 600;
+    pointer-events: auto;
+  }
+
+  .hint {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin-top: 26px;
+    gap: 8px 12px;
+    min-height: 30px;
+    margin-top: 30px;
+    font-weight: 600;
   }
 
-  .ride {
-    ${button};
-    min-width: 9.5em;
-    border-color: var(--yellow);
-    background: var(--yellow);
-
-    &:hover {
-      border-color: #fff;
-      background: #fff;
-      color: var(--ink);
-    }
-
-    &:disabled {
-      opacity: 0.8;
-      cursor: progress;
-    }
+  .hint span {
+    display: flex;
+    gap: 4px;
   }
 
-  .plain {
-    ${button};
-    color: #fff;
-
-    &:hover {
-      border-color: #fff;
-      background: #fff;
-      color: var(--ink);
-    }
-  }
-
-  :focus-visible {
-    outline-color: #fff;
+  kbd {
+    min-width: 32px;
+    height: 32px;
+    font-size: 0.9375rem;
   }
 
   @media (max-aspect-ratio: 1/1) {
-    top: auto;
-    bottom: max(20px, env(safe-area-inset-bottom));
-    left: 20px;
+    top: calc(max(16px, env(safe-area-inset-top)) + 76px);
     transform: none;
-  }
 
-  @media (max-width: 420px) {
-    padding: 26px 24px;
+    .hint {
+      margin-top: 14px;
+    }
   }
 
   @media (max-height: 460px) {
-    padding: 18px 24px;
+    top: 24px;
+    font-size: 1rem;
+    transform: none;
 
     h1 {
-      font-size: 1.9rem;
+      font-size: 2.2rem;
     }
 
-    .role {
-      margin-top: 2px;
-    }
-
-    p,
-    .role + p {
+    .hint {
       margin-top: 8px;
-      font-size: 0.95rem;
-      line-height: 1.4;
-    }
-
-    .go {
-      margin-top: 12px;
     }
   }
 `;
@@ -161,6 +146,7 @@ export const Intro = styled.section`
  * dark for passing messages, yellow for the thing you can do right now.
  */
 export const Hud = styled.div`
+  ${keycaps};
   --top: max(16px, env(safe-area-inset-top));
   --left: max(16px, env(safe-area-inset-left));
   --right: max(16px, env(safe-area-inset-right));
@@ -336,18 +322,6 @@ export const Hud = styled.div`
     display: block;
     font-size: 1.0625rem;
     font-weight: 700;
-  }
-
-  kbd {
-    display: inline-grid;
-    place-items: center;
-    min-width: 26px;
-    height: 26px;
-    padding: 0 7px;
-    border: 1.5px solid currentColor;
-    border-bottom-width: 3px;
-    border-radius: 5px;
-    font: 600 0.8125rem/1 var(--text);
   }
 
   .prompt kbd {

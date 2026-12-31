@@ -14,6 +14,7 @@ import {
   landHeight,
   riverZ,
 } from './layout';
+import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { angleDiff, clamp, damp, makeRng } from './util';
 
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -816,9 +817,10 @@ const createAir = (scene, shared, small) => {
         uFocus: { value: new THREE.Vector3() },
         uRight: shared.cameraRight,
         uAmount: { value: 0 },
+        uReveal: { value: reveal },
       },
       vertexShader: `attribute vec4 aSeed; uniform float uTime, uAmount; uniform vec3 uFocus; uniform vec2 uRight;
-varying vec2 vP; varying vec4 vS;
+varying vec2 vP; varying vec4 vS; ${REVEAL_VERT}
 void main(){
   vP = position.xy; vS = aSeed;
   vec3 box = vec3(${o.box.map(n => n.toFixed(1)).join(', ')});
@@ -830,9 +832,11 @@ void main(){
   p += uFocus + vec3(0.0, box.y * 0.5 - 0.5, 0.0);
   vec3 right = vec3(uRight.x, 0.0, uRight.y);
   ${o.shape}
+  vSeen = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
-      fragmentShader: `uniform float uTime, uAmount; varying vec2 vP; varying vec4 vS; void main(){ ${o.paint} }`,
+      fragmentShader: `uniform float uTime, uAmount; varying vec2 vP; varying vec4 vS; ${REVEAL_FRAG}
+void main(){ ${o.paint} ${REVEAL_CUT} }`,
     });
     const mesh = new THREE.Mesh(g, material);
     mesh.frustumCulled = false;
@@ -1106,15 +1110,18 @@ const createMist = (scene, shared) => {
       uSky: shared.sky,
       uTime: shared.time,
       uNight: shared.night,
+      uReveal: { value: reveal },
     },
-    vertexShader: `uniform vec2 uRight; uniform float uTime; varying vec2 vUv;
+    vertexShader: `uniform vec2 uRight; uniform float uTime; varying vec2 vUv; ${REVEAL_VERT}
 void main(){ vUv = uv; vec4 c = instanceMatrix[3]; float s = instanceMatrix[0][0]; float id = float(gl_InstanceID);
 vec3 p = c.xyz + vec3(sin(uTime * 0.07 + id) * 5.0, sin(uTime * 0.2 + id) * 0.4, cos(uTime * 0.05 + id) * 2.0);
 p += vec3(uRight.x, 0.0, uRight.y) * position.x * s * 2.3 + vec3(0.0, 0.85, 0.0) * position.y * s;
+vSeen = p;
 gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `varying vec2 vUv; uniform vec3 uSky; uniform float uNight;
+    fragmentShader: `varying vec2 vUv; uniform vec3 uSky; uniform float uNight; ${REVEAL_FRAG}
 void main(){ vec2 p = vUv * 2.0 - 1.0; float a = 0.0; for (int i = 0; i < 5; i++) { float k = float(i) - 2.0; a = max(a, 1.0 - length((p - vec2(k * 0.27, -abs(k) * 0.13)) * vec2(2.0, 1.5 + abs(k) * 0.3))); }
-gl_FragColor = vec4(mix(vec3(1.0), uSky, 0.35 + uNight * 0.5), smoothstep(0.0, 0.8, a) * 0.5); 
+gl_FragColor = vec4(mix(vec3(1.0), uSky, 0.35 + uNight * 0.5), smoothstep(0.0, 0.8, a) * 0.5);
+${REVEAL_CUT}
 #include <colorspace_fragment>
 }`,
   });

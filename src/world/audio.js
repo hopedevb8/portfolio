@@ -109,6 +109,12 @@ export const createAudio = () => {
 
   return {
     start,
+    /** Browsers may hold sound back until a finger is lifted or a key pressed. */
+    wake() {
+      if (ctx && ctx.state === 'suspended' && !document.hidden) {
+        ctx.resume();
+      }
+    },
     mute(value) {
       muted = value;
       if (ctx) {

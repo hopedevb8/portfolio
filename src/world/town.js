@@ -24,6 +24,7 @@ import { STONES, table } from './loose';
 import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
 import { RACE_START } from './games';
 import { createRegions } from './regions';
+import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { clamp, makeRng } from './util';
 
 const WALLS = ['#f4b93f', '#7fcdb8', '#ee8263', '#86bfe0', '#f7ead0', '#f0a9a4', '#b9d777'];
@@ -872,11 +873,10 @@ const createLampPools = (scene, shared, lamps) => {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uNight: shared.night },
-    vertexShader:
-      'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-    fragmentShader:
-      'varying vec2 vUv; uniform float uNight; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.0) * uNight; gl_FragColor = vec4(vec3(1.0, 0.62, 0.22) * a * 0.55, 1.0); }',
+    uniforms: { uNight: shared.night, uReveal: { value: reveal } },
+    vertexShader: `varying vec2 vUv; ${REVEAL_VERT} void main(){ vUv = uv; vSeen = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 vUv; uniform float uNight; ${REVEAL_FRAG} void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.0) * uNight; gl_FragColor = vec4(vec3(1.0, 0.62, 0.22) * a * 0.55, 1.0);
+${REVEAL_CUT.replace(/gl_FragColor.*/, '')} }`,
   });
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),

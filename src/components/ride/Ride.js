@@ -79,7 +79,7 @@ const Ride = () => {
   const world = useRef(null);
   const [data, setData] = useState(null); // what the town was built from
   const [failed, setFailed] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(false); // from the first move on
   const [near, setNear] = useState(null);
   const [open, setOpen] = useState(null);
   const [map, setMap] = useState(false);
@@ -93,10 +93,10 @@ const Ride = () => {
   const [note, setNote] = useState('');
   const noteTimer = useRef(0);
 
-  const say = useCallback(text => {
+  const say = useCallback((text, time = 3200) => {
     clearTimeout(noteTimer.current);
     setNote(text);
-    noteTimer.current = setTimeout(() => setNote(''), 3200);
+    noteTimer.current = setTimeout(() => setNote(''), time);
   }, []);
 
   useEffect(() => {
@@ -124,6 +124,10 @@ const Ride = () => {
           small: coarse || window.innerWidth < 760,
           reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           on: {
+            begin: () => {
+              setPlaying(true);
+              say('Each parcel is a project. Find its shop and drop it off.', 5200);
+            },
             near: setNear,
             open: place => {
               setOpen(place);
@@ -231,13 +235,6 @@ const Ride = () => {
     return () => clearTimeout(timer);
   }, [playing]);
 
-  const ride = () => {
-    world.current.start(sound);
-    setPlaying(true);
-    if (document.activeElement) {
-      document.activeElement.blur();
-    }
-  };
   const [nextSky] = SKIES[sky];
   const changeSky = event => {
     world.current.setSky(nextSky);
@@ -274,37 +271,36 @@ const Ride = () => {
       <canvas className="world" ref={canvas} aria-hidden="true" />
 
       {!playing && (
-        <Intro>
+        <Intro className={ready && sky === 'night' ? 'night' : ''}>
           <h1>{portfolio.profile?.name}</h1>
-          <p className="role">
-            {[portfolio.profile?.role, portfolio.profile?.location].filter(Boolean).join(', ')}
-          </p>
-          {failed ? (
-            <p>
+          <p>{[portfolio.profile?.role, portfolio.profile?.location].filter(Boolean).join(', ')}</p>
+          {failed && (
+            <p className="failed">
               Your browser can’t run the 3D town on this page. My projects and contact details are
-              all on my profile.
-            </p>
-          ) : (
-            <p>
-              The parcels on the bike are projects I’ve worked on. Ride around town, drop each one
-              at its door and see what’s inside.
+              all on my <Link to="/profile/">profile</Link>.
             </p>
           )}
-          <div className="go">
-            {!failed && (
-              <button className="ride" type="button" onClick={ride} disabled={!ready}>
-                {ready ? 'Start riding' : 'Loading'}
-              </button>
-            )}
-            <Link className="plain" to="/profile/">
-              Go to my profile
-            </Link>
-          </div>
+          {ready && (
+            <p className="hint">
+              {touch ? (
+                'Push the stick to ride'
+              ) : (
+                <>
+                  <span>
+                    {KEYS[0][0].map(key => (
+                      <kbd key={key}>{key}</kbd>
+                    ))}
+                  </span>
+                  or the arrow keys to ride
+                </>
+              )}
+            </p>
+          )}
         </Intro>
       )}
 
-      {playing && (
-        <Hud className={touch ? 'touch' : ''}>
+      <Hud className={touch ? 'touch' : ''}>
+        {playing && (
           <div className="count">
             <div className="plate" aria-live="polite">
               <span>Delivered</span>
@@ -323,76 +319,80 @@ const Ride = () => {
               </button>
             )}
           </div>
-          <div className="tools">
-            <button className="tool" type="button" onClick={() => setMap(true)}>
-              Map
-            </button>
-            <button
-              className="tool icon"
-              type="button"
-              onClick={changeSky}
-              aria-label={`Change to ${nextSky}`}
-              title={`Change to ${nextSky}`}>
-              <Icon d={SKIES[sky][1]} />
-            </button>
-            <button
-              className="tool icon"
-              type="button"
-              onClick={toggleSound}
-              aria-label={sound ? 'Turn sound off' : 'Turn sound on'}
-              title={sound ? 'Turn sound off' : 'Turn sound on'}>
-              <Icon
-                d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z${
-                  sound
-                    ? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11'
-                    : 'M16 9.5l5 5M21 9.5l-5 5'
-                }`}
-              />
-            </button>
-            <Link className="tool" to="/profile/">
-              Profile
-            </Link>
-          </div>
+        )}
+        <div className="tools">
+          {ready && (
+            <>
+              <button className="tool" type="button" onClick={() => setMap(true)}>
+                Map
+              </button>
+              <button
+                className="tool icon"
+                type="button"
+                onClick={changeSky}
+                aria-label={`Change to ${nextSky}`}
+                title={`Change to ${nextSky}`}>
+                <Icon d={SKIES[sky][1]} />
+              </button>
+              <button
+                className="tool icon"
+                type="button"
+                onClick={toggleSound}
+                aria-label={sound ? 'Turn sound off' : 'Turn sound on'}
+                title={sound ? 'Turn sound off' : 'Turn sound on'}>
+                <Icon
+                  d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z${
+                    sound
+                      ? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11'
+                      : 'M16 9.5l5 5M21 9.5l-5 5'
+                  }`}
+                />
+              </button>
+            </>
+          )}
+          <Link className="tool" to="/profile/">
+            Profile
+          </Link>
+        </div>
 
-          {race && (
-            <div className="race">
-              <b>{clock(race.time)}</b>
-              <span>
-                Arch {race.gate + 1} of {race.gates}
-              </span>
-            </div>
-          )}
-          {note && (
-            <p className="note" role="status">
-              {note}
-            </p>
-          )}
-          {help && !touch && (
-            <dl className="keys">
-              {KEYS.map(([keys, what]) => (
-                <div key={what}>
-                  <dt>
-                    {keys.map(key => (
-                      <kbd key={key}>{key}</kbd>
-                    ))}
-                  </dt>
-                  <dd>{what}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {near && !race && !open && !map && (
-            <button className="prompt" type="button" onClick={() => world.current.interact()}>
-              {!touch && <kbd>Enter</kbd>}
-              <span>
-                <b>{action(near)}</b>
-                {near.title}
-              </span>
-            </button>
-          )}
-          {touch && world.current && <Touch world={world.current} />}
-        </Hud>
-      )}
+        {race && (
+          <div className="race">
+            <b>{clock(race.time)}</b>
+            <span>
+              Arch {race.gate + 1} of {race.gates}
+            </span>
+          </div>
+        )}
+        {note && (
+          <p className="note" role="status">
+            {note}
+          </p>
+        )}
+        {playing && help && !touch && (
+          <dl className="keys">
+            {KEYS.map(([keys, what]) => (
+              <div key={what}>
+                <dt>
+                  {keys.map(key => (
+                    <kbd key={key}>{key}</kbd>
+                  ))}
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {near && !race && !open && !map && (
+          <button className="prompt" type="button" onClick={() => world.current.interact()}>
+            {!touch && <kbd>Enter</kbd>}
+            <span>
+              <b>{action(near)}</b>
+              {near.title}
+            </span>
+          </button>
+        )}
+        {touch && ready && <Touch world={world.current} />}
+      </Hud>
 
       {open && data && (
         <Panel place={open} data={data} portfolio={portfolio} onClose={() => setOpen(null)} />

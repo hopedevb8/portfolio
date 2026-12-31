@@ -25,10 +25,14 @@ import { createLife } from './life';
 import { createMood, skyInVietnam } from './mood';
 import { createProps } from './props';
 import { createMachines } from './regions';
+import { ALL, reveal, teachReveal } from './reveal';
 import { SignAtlas } from './signs';
 import { createGrass, createTerrain, createWater } from './terrain';
 import { createTown } from './town';
 import { clamp, damp, lerp } from './util';
+
+// The round patch of paving the bike waits on, which is all there is to see at first
+const PATCH = 5.7;
 
 // Places whose prompt does something in the world instead of opening a panel
 const THINGS_TO_DO = ['bell', 'lantern', 'bowling', 'race'];
@@ -60,6 +64,8 @@ export const createWorld = async ({
   reduced,
   on,
 }) => {
+  teachReveal();
+  reveal.z = 0;
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: small,
@@ -226,6 +232,7 @@ export const createWorld = async ({
   let stick = null;
   let boostButton = false;
   let playing = false;
+  let sound = true;
   let sinking = 0;
   let place = null;
   let shots = [];
@@ -250,6 +257,18 @@ export const createWorld = async ({
     trail = 0;
   };
   put(START.x, START.z, START.h);
+
+  /** The first move: the rest of the world opens up around the bike. */
+  const begin = () => {
+    if (playing) {
+      return;
+    }
+    playing = true;
+    if (sound) {
+      audio.start();
+    }
+    on.begin();
+  };
 
   const interact = () => {
     if (!playing || !place) {
@@ -304,8 +323,13 @@ export const createWorld = async ({
     }
     const down = event.type === 'keydown';
     const key = KEYS[event.code];
+    const shortcut = event.metaKey || event.ctrlKey || event.altKey;
+    audio.wake();
     if (key) {
-      held[key] = down;
+      held[key] = down && !shortcut;
+      if (down && !shortcut && ['up', 'down', 'left', 'right'].includes(key)) {
+        begin();
+      }
       if (playing && !event.target.closest?.('button, a')) {
         event.preventDefault();
       } else if (playing && event.code !== 'Space') {
@@ -313,7 +337,7 @@ export const createWorld = async ({
       }
       return;
     }
-    if (!down || event.repeat || !playing || event.metaKey || event.ctrlKey) {
+    if (!down || event.repeat || !playing || shortcut) {
       return;
     }
     if (event.code === 'KeyE' || (event.code === 'Enter' && !event.target.closest?.('button, a'))) {
@@ -332,6 +356,7 @@ export const createWorld = async ({
   let drag = null;
   const onDown = event => {
     drag = { x: event.clientX, az: look.az };
+    begin();
   };
   const onMove = event => {
     if (drag && playing) {
@@ -340,6 +365,7 @@ export const createWorld = async ({
   };
   const onUp = () => {
     drag = null;
+    audio.wake();
   };
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onKey);
@@ -381,11 +407,11 @@ export const createWorld = async ({
     const t = look.intro * look.intro * (3 - 2 * look.intro);
     const tall = clamp(1.25 / camera.aspect, 1, 1.75);
     distance = lerp(
-      15 * clamp(1.5 / camera.aspect, 1, 2.1),
+      27 * clamp(1.5 / camera.aspect, 1, 1.75),
       (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * tall,
       t,
     );
-    const elevation = lerp(0.3, 0.76, t);
+    const elevation = lerp(0.5, 0.76, t);
     const az = lerp(look.az + 0.75, look.az, t);
     look.shift = damp(look.shift, look.wantShift, 5, dt);
     eye
@@ -398,12 +424,8 @@ export const createWorld = async ({
     aimAt.set(focus.x, focus.y + lerp(1.5, 0.6, t), focus.z - 3.4 * t);
     camera.position.copy(aimAt).add(eye);
     camera.lookAt(aimAt);
-    const side = lerp(small || camera.aspect < 1 ? 0 : -0.2, look.shift, t);
-    const lift = lerp(
-      camera.aspect < 1 ? 0.2 : 0,
-      camera.aspect < 1 ? Math.abs(look.shift) * 1.1 : 0,
-      t,
-    );
+    const side = lerp(camera.aspect < 1 ? 0 : -0.17, look.shift, t);
+    const lift = lerp(0, camera.aspect < 1 ? Math.abs(look.shift) * 1.1 : 0, t);
     camera.setViewOffset(width, height, side * width, lift * height, width, height);
     shared.cameraRight.value.set(Math.cos(az), -Math.sin(az));
     shared.focus.value.set(focus.x - Math.sin(az) * 5, focus.z - Math.cos(az) * 5);
@@ -472,6 +494,26 @@ export const createWorld = async ({
     });
   };
 
+  // The patch pops up, waits, then grows until nothing is hidden
+  let popped = reduced ? 1 : 0;
+  let opened = 0;
+  const updateReveal = dt => {
+    const { pos } = bike.state;
+    if (playing) {
+      opened = reduced ? 1 : Math.min(1, opened + dt / 2.7);
+      reveal.x = pos.x;
+      reveal.y = pos.z;
+      reveal.z = opened === 1 ? ALL : PATCH + 190 * opened * opened * opened;
+      reveal.w = 0.09 + opened * 0.5;
+    } else {
+      popped = Math.min(1, popped + dt / 1.1);
+      const back = popped - 1;
+      reveal.x = START.x;
+      reveal.y = START.z;
+      reveal.z = PATCH * (1 + 2.7 * back * back * back + 1.7 * back * back);
+    }
+  };
+
   const input = { throttle: 0, steer: 0, boost: false, brake: false, aim: null };
   const step = dt => {
     shared.time.value += dt;
@@ -512,6 +554,7 @@ export const createWorld = async ({
       }
     }
     shared.bike.value.copy(s.pos);
+    updateReveal(dt);
 
     const fast = Math.abs(s.speed);
     if (s.grounded && sinking <= 0 && fast > 5 && Math.random() < fast / 42) {
@@ -653,13 +696,8 @@ export const createWorld = async ({
     places: town.places,
     sky: () => sky,
     treats: TREAT_COUNT,
-    start(sound) {
-      playing = true;
-      if (sound) {
-        audio.start();
-      }
-    },
     setSound(value) {
+      sound = value;
       audio.start();
       audio.mute(!value);
     },
@@ -669,6 +707,9 @@ export const createWorld = async ({
     },
     setStick(value) {
       stick = value;
+      if (value) {
+        begin();
+      }
     },
     setBoost(value) {
       boostButton = value;
@@ -684,6 +725,7 @@ export const createWorld = async ({
     horn: () => audio.horn(),
     respawn,
     goTo(id) {
+      begin();
       const p = town.places.find(item => item.id === id);
       if (p) {
         const at = p.spawn || p;

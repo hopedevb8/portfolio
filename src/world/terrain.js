@@ -28,6 +28,7 @@ import {
   toU,
   toV,
 } from './layout';
+import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { GLSL_NOISE, makeRng } from './util';
 
 const PX = 8; // mask pixels per world unit
@@ -330,12 +331,13 @@ export const createWater = (heightMap, shared) => {
     uWet: shared.wet,
     uFogNear: { value: 60 },
     uFogFar: { value: 140 },
+    uReveal: { value: reveal },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: `varying vec3 vW; varying float vD;
-void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
-    fragmentShader: `varying vec3 vW; varying float vD;
+    vertexShader: `varying vec3 vW; varying float vD; ${REVEAL_VERT}
+void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vSeen = vW; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: `varying vec3 vW; varying float vD; ${REVEAL_FRAG}
 uniform float uTime, uFogNear, uFogFar; uniform sampler2D uHeight;
 uniform vec3 uShallow, uDeep, uFoam, uFogColor, uSky, uSun, uSunDir; uniform float uWet;
 ${GLSL_NOISE}
@@ -374,6 +376,7 @@ void main(){
   col += (1.0 - smoothstep(0.0, 0.05, ring)) * (1.0 - age) * uWet * 0.22;
   col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vD));
   gl_FragColor = vec4(col, 1.0);
+  ${REVEAL_CUT}
   #include <colorspace_fragment>
 }`,
   });
