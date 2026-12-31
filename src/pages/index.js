@@ -1,27 +1,19 @@
 import React from 'react';
-import PropTypes from 'prop-types';
-import styled from 'styled-components';
-import { Layout, Hero, About, Jobs, Featured, Projects, Contact } from '@components';
+import ProfileLayout from '../components/profile/ProfileLayout';
+import Hero from '../components/profile/Hero';
+import Work from '../components/profile/Work';
+import Road from '../components/profile/Road';
+import About from '../components/profile/About';
+import Contact from '../components/profile/Contact';
 
-const StyledMainContainer = styled.main`
-  counter-reset: section;
-`;
-
-const IndexPage = ({ location }) => (
-  <Layout location={location}>
-    <StyledMainContainer className="fillHeight">
-      <Hero />
-      <About />
-      <Jobs />
-      <Featured />
-      <Projects />
-      <Contact />
-    </StyledMainContainer>
-  </Layout>
+const IndexPage = () => (
+  <ProfileLayout>
+    <Hero />
+    <Work />
+    <Road />
+    <About />
+    <Contact />
+  </ProfileLayout>
 );
-
-IndexPage.propTypes = {
-  location: PropTypes.object.isRequired,
-};
 
 export default IndexPage;
