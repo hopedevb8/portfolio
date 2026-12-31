@@ -20,10 +20,11 @@ import {
   landHeight,
   riverZ,
 } from './layout';
+import { STONES, table } from './loose';
 import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
 import { RACE_START } from './games';
 import { createRegions } from './regions';
-import { makeRng } from './util';
+import { clamp, makeRng } from './util';
 
 const WALLS = ['#f4b93f', '#7fcdb8', '#ee8263', '#86bfe0', '#f7ead0', '#f0a9a4', '#b9d777'];
 const SHUTTERS = ['#1f7a68', '#2c5f8a', '#a8442c', '#1f7a68', '#7a5230'];
@@ -336,20 +337,10 @@ const tubeHouse = (b, { w, d, floors, wall, shutter, rng, shop, title }) => {
   return top;
 };
 
-export const lampPost = (b, lamps, x, z, dir = 1) => {
-  b.cyl('#2f4a4a', 0.07, 0.11, 3.7, x, 0, z);
-  b.tube(
-    '#2f4a4a',
-    [
-      [x, 3.6, z],
-      [x, 4, z + dir * 0.35],
-      [x, 3.92, z + dir * 0.95],
-    ],
-    0.05,
-  );
-  b.cyl('#2f4a4a', 0.09, 0.34, 0.2, x, 3.72, z + dir * 0.95);
-  b.ball('#ffdf94', 0.2, x, 3.68, z + dir * 0.95, { glow: true });
-  lamps.push([x, z + dir * 0.95, 3.6]);
+export const lampPost = (props, lamps, x, z, dir = 1) => {
+  const light = [x, z + dir * 0.95, 3.6];
+  lamps.push(light);
+  props.push({ kind: 'lamp', x, z, ry: dir > 0 ? 0 : Math.PI, light, bulb: [0, 3.68, 0.95] });
 };
 
 const buildGate = (b, signs, colliders, name, role) => {
@@ -460,32 +451,58 @@ const buildRamps = b =>
     }
   });
 
-const buildMilestones = (b, signs, colliders, jobs) =>
+const buildMilestones = (signs, colliders, props, jobs) =>
   jobs.slice(0, MILESTONES.length).forEach(({ start, company }, i) => {
     const { x, z } = MILESTONES[i];
-    const s = new THREE.Shape();
-    s.moveTo(-1.35, 0);
-    s.lineTo(1.35, 0);
-    s.lineTo(1.35, 2.1);
-    s.absarc(0, 2.1, 1.35, 0, Math.PI, false);
-    s.lineTo(-1.35, 0);
-    b.extrude('#ffffff', s, 0.9, x, 0, z, { ao: 0.84 });
-    const cap = new THREE.Shape();
-    cap.moveTo(-1.4, 2.05);
-    cap.lineTo(1.4, 2.05);
-    cap.absarc(0, 2.1, 1.4, 0, Math.PI, false);
-    b.extrude('#cf3a24', cap, 0.96, x, 0, z, { ao: 1 });
-    b.box('#c9bda6', 3.3, 0.24, 1.5, x, 0, z, { ao: 1 });
-    signs.add({ text: 'KM', w: 1.5, h: 0.8, fg: '#ffffff', position: [x, 2.62, z + 0.5] });
+    const group = new THREE.Group();
+    props.push({
+      kind: `milestone${i}`,
+      x,
+      z,
+      group,
+      def: {
+        mass: 9,
+        y: 1.3,
+        parts: [
+          [1.65, 0.12, 0.7, 0, 0.12, 0],
+          [1.35, 1.05, 0.45, 0, 1.25, 0],
+          [0.95, 0.5, 0.45, 0, 2.8, 0],
+        ],
+        build: b => {
+          const s = new THREE.Shape();
+          s.moveTo(-1.35, 0);
+          s.lineTo(1.35, 0);
+          s.lineTo(1.35, 2.1);
+          s.absarc(0, 2.1, 1.35, 0, Math.PI, false);
+          s.lineTo(-1.35, 0);
+          b.extrude('#ffffff', s, 0.9, 0, 0, 0, { ao: 0.84 });
+          const cap = new THREE.Shape();
+          cap.moveTo(-1.4, 2.05);
+          cap.lineTo(1.4, 2.05);
+          cap.absarc(0, 2.1, 1.4, 0, Math.PI, false);
+          b.extrude('#cf3a24', cap, 0.96, 0, 0, 0, { ao: 1 });
+          b.box('#c9bda6', 3.3, 0.24, 1.5, 0, 0, 0, { ao: 1 });
+        },
+      },
+    });
+    signs.add({
+      text: 'KM',
+      w: 1.5,
+      h: 0.8,
+      fg: '#ffffff',
+      position: [0, 2.62, 0.5],
+      parent: group,
+    });
     signs.add({
       text: start,
       sub: company,
       w: 2.4,
       h: 1.7,
       fg: '#16203a',
-      position: [x, 1.17, z + 0.47],
+      position: [0, 1.17, 0.47],
+      parent: group,
     });
-    colliders.push({ x, z, hx: 1.6, hz: 0.7, h: 3 });
+    colliders.push({ x, z, hx: 1.6, hz: 0.7, loose: true });
   });
 
 const buildCafe = (b, signs, colliders, clusters, props, lamps) => {
@@ -520,22 +537,37 @@ const buildCafe = (b, signs, colliders, clusters, props, lamps) => {
     });
   }
   clusters.push({ x: x - 2.5, y: 6.9, z: z - 3.4, r: 2.3, hex: '#69ab49' });
-  colliders.push({ x: x - 2.5, z: z - 3.4, r: 1.2 });
+  colliders.push({ x: x - 2.5, z: z - 3.4, r: 1.2, sway: 5 });
 
-  // Coffee cart
-  b.at(x + 2.6, 0, z - 2.4, 0, () => {
-    b.box('#146052', 3.2, 1.15, 1.3, 0, 0.3, 0, { round: 0.05 });
-    b.box('#f1dfc0', 3.4, 0.12, 1.5, 0, 1.45, 0, { ao: 1 });
-    [1, -1].forEach(s => {
-      b.box(WOOD, 0.1, 1.6, 0.1, s * 1.5, 1.5, -0.5);
-      b.box(WOOD, 0.1, 1.6, 0.1, s * 1.5, 1.5, 0.5);
-      b.torus('#16203a', 0.3, 0.07, s * 1.05, 0.34, 0.72);
-    });
-    b.at(0, 0, -0.75, 0, () => awning(b, 3.6, 3.3, ['#cf3a24', '#fff7e6']));
-    ['#5a3320', '#ffffff', '#cf3a24', '#9fd3e0'].forEach((hex, i) =>
-      b.cyl(hex, 0.13, 0.11, 0.34, -1.1 + i * 0.42, 1.57, 0.2),
-    );
-    b.cyl('#c3ccd5', 0.24, 0.28, 0.5, 0.95, 1.57, 0);
+  const cart = new THREE.Group();
+  props.push({
+    kind: 'cart',
+    x: x + 2.6,
+    z: z - 2.4,
+    group: cart,
+    def: {
+      mass: 7,
+      y: 0.8,
+      parts: [
+        [1.6, 0.75, 0.68, 0, 0.8, 0],
+        [1.55, 0.8, 0.08, 0, 2.3, -0.5],
+        [1.75, 0.15, 0.85, 0, 3.1, 0.1],
+      ],
+      build: b2 => {
+        b2.box('#146052', 3.2, 1.15, 1.3, 0, 0.3, 0, { round: 0.05 });
+        b2.box('#f1dfc0', 3.4, 0.12, 1.5, 0, 1.45, 0, { ao: 1 });
+        [1, -1].forEach(s => {
+          b2.box(WOOD, 0.1, 1.6, 0.1, s * 1.5, 1.5, -0.5);
+          b2.box(WOOD, 0.1, 1.6, 0.1, s * 1.5, 1.5, 0.5);
+          b2.torus('#16203a', 0.3, 0.07, s * 1.05, 0.34, 0.72);
+        });
+        b2.at(0, 0, -0.75, 0, () => awning(b2, 3.6, 3.3, ['#cf3a24', '#fff7e6']));
+        ['#5a3320', '#ffffff', '#cf3a24', '#9fd3e0'].forEach((hex, i) =>
+          b2.cyl(hex, 0.13, 0.11, 0.34, -1.1 + i * 0.42, 1.57, 0.2),
+        );
+        b2.cyl('#c3ccd5', 0.24, 0.28, 0.5, 0.95, 1.57, 0);
+      },
+    },
   });
   signs.add({
     text: 'CÀ PHÊ',
@@ -543,18 +575,17 @@ const buildCafe = (b, signs, colliders, clusters, props, lamps) => {
     h: 0.72,
     bg: '#fbbc2a',
     fg: '#16203a',
-    position: [x + 2.6, 0.92, z - 1.72],
+    position: [0, 0.92, 0.68],
+    parent: cart,
   });
-  colliders.push({ x: x + 2.6, z: z - 2.4, hx: 1.75, hz: 0.8, h: 3 });
+  colliders.push({ x: x + 2.6, z: z - 2.4, hx: 1.75, hz: 0.8, loose: true });
 
   [
     [-0.6, 0.6],
     [3.4, 1.9],
   ].forEach(([dx, dz], t) => {
-    b.cyl('#2b5fa8', 0.55, 0.5, 0.07, x + dx, 0.6, z + dz);
-    b.cyl('#2b5fa8', 0.06, 0.3, 0.6, x + dx, 0, z + dz);
-    b.cyl('#5a3320', 0.08, 0.07, 0.2, x + dx + 0.12, 0.67, z + dz, { seg: 8 });
-    colliders.push({ x: x + dx, z: z + dz, r: 0.4, h: 0.7 });
+    props.push({ kind: 'cafe-table', def: table('#2b5fa8', true), x: x + dx, z: z + dz });
+    colliders.push({ x: x + dx, z: z + dz, r: 0.4, loose: true });
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.5 + t;
       props.push({
@@ -566,10 +597,10 @@ const buildCafe = (b, signs, colliders, clusters, props, lamps) => {
       });
     }
   });
-  lampPost(b, lamps, x - 5.2, z + 3.2, 1);
+  lampPost(props, lamps, x - 5.2, z + 3.2, 1);
 };
 
-const buildPost = (b, signs, colliders) => {
+const buildPost = (b, signs, colliders, props) => {
   const { x, z } = POST;
   b.at(x, 0, z - 0.6, 0, () => {
     b.box('#f2c14e', 14, 4.4, 5.6, 0, 0, -2.8, { ao: 0.86 });
@@ -606,14 +637,11 @@ const buildPost = (b, signs, colliders) => {
     position: [x, 4.2, z - 0.2],
   });
   colliders.push({ x, z: z - 3.4, hx: 7.1, hz: 3 });
-  // Mailbox
-  b.cyl('#cf3a24', 0.42, 0.42, 1.5, x + 3.6, 0.1, z + 1.3);
-  b.ball('#cf3a24', 0.42, x + 3.6, 1.6, z + 1.3, { s: [1, 0.6, 1] });
-  b.box('#16203a', 0.5, 0.08, 0.1, x + 3.6, 1.25, z + 1.7, { ao: 1 });
-  colliders.push({ x: x + 3.6, z: z + 1.3, r: 0.45, h: 1.8 });
+  props.push({ kind: 'mailbox', x: x + 3.6, z: z + 1.3 });
+  colliders.push({ x: x + 3.6, z: z + 1.3, r: 0.45, loose: true });
 };
 
-const buildDock = (b, signs, colliders, lamps) => {
+const buildDock = (b, signs, colliders, props, lamps) => {
   const { x, w, from, to, y } = DECK;
   const n = 18;
   for (let i = 0; i < n; i++) {
@@ -647,7 +675,7 @@ const buildDock = (b, signs, colliders, lamps) => {
   });
   b.box('#24508e', 5.5, 1.4, 0.12, x, 2.5, DOCK.z + 4.85, { ao: 1 });
   [1, -1].forEach(s => colliders.push({ x: x + s * 2.75, z: DOCK.z + 4.8, r: 0.18 }));
-  lampPost(b, lamps, x - 4.4, DOCK.z + 5.6, 1);
+  lampPost(props, lamps, x - 4.4, DOCK.z + 5.6, 1);
 };
 
 const createBoats = (scene, materials, signs, skills) => {
@@ -782,7 +810,7 @@ const buildPower = (b, colliders, clear) => {
         seg: 14,
       });
     }
-    colliders.push({ x, z, r: 0.2 });
+    colliders.push({ x, z, r: 0.2, sway: 1 });
     clear.push([x, z]);
     return [x, z];
   });
@@ -859,6 +887,14 @@ const createLampPools = (scene, shared, lamps) => {
   });
   mesh.frustumCulled = false;
   scene.add(mesh);
+  // The pool of light follows a lamp that was knocked over, and shrinks as the bulb nears the ground
+  return (light, x, y, z, ground) => {
+    o.position.set(x, ground + 0.07, z);
+    o.scale.setScalar(light[2] * 2.4 * clamp((y - ground) / 3.2, 0.4, 1));
+    o.updateMatrix();
+    mesh.setMatrixAt(lamps.indexOf(light), o.matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
 };
 
 export const buildBuffalo = (b, x, z, ry, colliders) => {
@@ -960,7 +996,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
   buildGate(b, signs, colliders, data.name, data.role);
   buildBridge(b, colliders);
   buildRamps(b);
-  buildMilestones(b, signs, colliders, data.jobs);
+  buildMilestones(signs, colliders, props, data.jobs);
   data.jobs.slice(0, MILESTONES.length).forEach((job, i) =>
     places.push({
       id: `job-${i}`,
@@ -986,7 +1022,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     h: Math.PI / 2,
     spawn: { x: CAFE.x - 1, z: SOUTH_ROAD },
   });
-  buildDock(b, signs, colliders, lamps);
+  buildDock(b, signs, colliders, props, lamps);
   places.push({
     id: 'skills',
     type: 'skills',
@@ -998,7 +1034,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     h: Math.PI,
     spawn: { x: DOCK.x, z: 32.4 },
   });
-  buildPost(b, signs, colliders);
+  buildPost(b, signs, colliders, props);
   places.push({
     id: 'contact',
     type: 'contact',
@@ -1025,13 +1061,13 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
   buildLanterns(b);
   buildBuffalo(b, -34, 28.6, 1.9, colliders);
 
-  [-38, -25, -12, 12, 25, 38].forEach(x => lampPost(b, lamps, x + 5.6, STREET_A - 3.4, 1));
-  [-32, -13, 13, 32].forEach(x => lampPost(b, lamps, x, STREET_B + 3.7, -1));
-  [-14.7, -24.3, -45.5, 43, 63].forEach(x => lampPost(b, lamps, x, SOUTH_ROAD - 3.5, 1));
+  [-38, -25, -12, 12, 25, 38].forEach(x => lampPost(props, lamps, x + 5.6, STREET_A - 3.4, 1));
+  [-32, -13, 13, 32].forEach(x => lampPost(props, lamps, x, STREET_B + 3.7, -1));
+  [-14.7, -24.3, -45.5, 43, 63].forEach(x => lampPost(props, lamps, x, SOUTH_ROAD - 3.5, 1));
   [
     [-4.2, 34],
     [4.2, 34],
-  ].forEach(([x, z]) => lampPost(b, lamps, x, z, 1));
+  ].forEach(([x, z]) => lampPost(props, lamps, x, z, 1));
   lamps.push([0, 27, 5]);
 
   // Knockable things along the way
@@ -1170,7 +1206,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     } else {
       tree(b, clusters, x, z, rng, kind);
     }
-    colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34 });
+    colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34, sway: 3 });
   }
   for (let i = 0, tries = 0; i < (small ? 70 : 150) && tries < 2500; tries++) {
     const [x, z] = spot();
@@ -1188,8 +1224,8 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
       i += 1;
       const size = 0.45 + rng() * rng() * 1.1;
-      rocks(b, x, z, size, rng);
-      colliders.push({ x, z, r: size, h: landHeight(x, z) + size * 0.8 });
+      rocks(props, x, z, size, rng, STONES);
+      colliders.push({ x, z, r: size, loose: true });
     }
   }
   const flowers = [];
@@ -1212,12 +1248,14 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
 
   scene.add(b.build(materials, 44));
   createFoliage(scene, shared, clusters, rng, small);
-  createLampPools(scene, shared, lamps);
+  const moveLight = createLampPools(scene, shared, lamps);
   const boats = createBoats(scene, materials, signs, data.skills);
 
   return {
     mouth,
-    colliders,
+    // Loose things only kept the trees off their spot; what's left stands firm
+    colliders: colliders.filter(c => !c.loose),
+    moveLight,
     places,
     props,
     update(time) {

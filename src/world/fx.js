@@ -89,6 +89,12 @@ export const createFx = scene => {
         0,
         2.4,
       ),
+    leaves(x, y, z, count) {
+      for (let i = 0; i < count; i++) {
+        const hex = ['#6fae45', '#8dba3f', '#4f9440', '#d9c24a'][i % 4];
+        emit(x + r(3.4), y + r(1.6), z + r(3.4), r(3), r(2), r(3), hex, 2 + r(1), 0.9, 3.2, 1.6);
+      }
+    },
     splash(p) {
       for (let i = 0; i < 46; i++) {
         emit(

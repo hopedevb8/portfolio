@@ -2,10 +2,15 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Builder } from './builder';
 import { PITCH, WATER_Y, landHeight } from './layout';
+import { LOOSE_KINDS } from './loose';
+import { clamp } from './util';
 
 const LAND = 1;
 const THING = 2;
 const BIKE = 4;
+const BIKE_MASS = 9;
+const SLOPES = 28;
+const FAR = 85; // past this the camera can't see things being put back
 
 const KINDS = {
   stool: {
@@ -132,9 +137,8 @@ const KINDS = {
 };
 
 /** Loose things that can be knocked about. Instanced for drawing, cannon-es for motion. */
-export const createProps = (scene, materials, list, letters, colliders, onHit) => {
+export const createProps = (scene, materials, list, letters, colliders, on) => {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) });
-  world.broadphase = new CANNON.SAPBroadphase(world);
   world.allowSleep = true;
   world.solver.iterations = 8;
   world.defaultContactMaterial.friction = 0.42;
@@ -148,8 +152,92 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
   });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(ground);
+  // Away from the flat, each thing that moves gets a piece of ground of its own, tilted like the land
+  const slopes = Array.from({ length: SLOPES }, () => {
+    const body = new CANNON.Body({
+      mass: 0,
+      shape: new CANNON.Plane(),
+      collisionFilterGroup: LAND,
+      collisionFilterMask: THING,
+    });
+    body.owner = null;
+    world.addBody(body);
+    return body;
+  });
+  // Nearly everything is asleep, so only what's awake looks around for something to touch
+  const standsOn = (land, body) =>
+    land.owner === undefined ? !(land === ground && body.tilted) : land.owner === body;
+  world.broadphase = new CANNON.NaiveBroadphase();
+  world.broadphase.collisionPairs = (_, first, second) => {
+    const { bodies } = world;
+    const awake = bodies.filter(
+      a => a === rider || (a.mass > 0 && a.sleepState !== CANNON.Body.SLEEPING),
+    );
+    awake.forEach(a => {
+      if (a.aabbNeedsUpdate) {
+        a.updateAABB();
+      }
+      bodies.forEach(b => {
+        const active = b === rider || (b.mass > 0 && b.sleepState !== CANNON.Body.SLEEPING);
+        if (
+          a === b ||
+          (active && a.index > b.index) ||
+          !(a.collisionFilterGroup & b.collisionFilterMask) ||
+          !(b.collisionFilterGroup & a.collisionFilterMask) ||
+          !standsOn(b, a)
+        ) {
+          return;
+        }
+        if (b.aabbNeedsUpdate) {
+          b.updateAABB();
+        }
+        if (a.aabb.overlaps(b.aabb)) {
+          first.push(a);
+          second.push(b);
+        }
+      });
+    });
+  };
+  const zAxis = new CANNON.Vec3(0, 0, 1);
+  const normal = new CANNON.Vec3();
+  const release = body => {
+    if (body.slope) {
+      body.slope.owner = null;
+      body.slope = null;
+    }
+  };
+  /** Puts the right kind of ground under a body: flat, tilted or none at all over water. */
+  const support = body => {
+    const { x, z } = body.position;
+    const h = landHeight(x, z);
+    const wet = h < -0.7;
+    body.collisionFilterMask = wet ? THING | BIKE : LAND | THING | BIKE;
+    body.tilted = !wet && Math.abs(h) > 0.02;
+    if (!body.tilted) {
+      release(body);
+    } else {
+      body.slope = body.slope || slopes.find(s => !s.owner) || null;
+      if (body.slope) {
+        const e = 0.7;
+        normal.set(
+          landHeight(x - e, z) - landHeight(x + e, z),
+          e * 2,
+          landHeight(x, z - e) - landHeight(x, z + e),
+        );
+        normal.normalize();
+        body.slope.owner = body;
+        body.slope.position.set(x, h, z);
+        body.slope.quaternion.setFromVectors(zAxis, normal);
+        body.slope.aabbNeedsUpdate = true;
+      } else {
+        body.sleep(); // too much rolling at once: this one waits
+      }
+    }
+    return wet;
+  };
   colliders.forEach(c => {
-    const h = Math.min(c.h || 6, 6) / 2;
+    const foot = Math.max(0, landHeight(c.x, c.z));
+    const h = clamp((c.h || 50) - foot, 0.2, 6) / 2;
     const body = new CANNON.Body({
       mass: 0,
       collisionFilterGroup: LAND,
@@ -160,13 +248,14 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
         ? new CANNON.Cylinder(c.r, c.r, h * 2, 10)
         : new CANNON.Box(new CANNON.Vec3(c.hx, h, c.hz)),
     );
-    body.position.set(c.x, h, c.z);
+    body.position.set(c.x, foot + h, c.z);
     world.addBody(body);
   });
 
   const rider = new CANNON.Body({
     mass: 0,
     type: CANNON.Body.KINEMATIC,
+    allowSleep: false, // or it would nod off at a stop and pass through things afterwards
     collisionFilterGroup: BIKE,
     collisionFilterMask: THING,
   });
@@ -175,7 +264,8 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
 
   const dummy = new THREE.Object3D();
   // Letters of the name each have a shape of their own; everything else shares one per kind
-  const kinds = { ...KINDS };
+  const kinds = { ...KINDS, ...LOOSE_KINDS };
+  list.filter(item => item.def).forEach(item => (kinds[item.kind] = item.def));
   letters.forEach((letter, i) => {
     kinds[`letter${i}`] = {
       mass: 1.6,
@@ -185,52 +275,106 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
     };
     list.push({ kind: `letter${i}`, x: letter.x, z: letter.z });
   });
+  let shove = 1;
   const groups = Object.keys(kinds)
     .map(kind => {
       const mine = list.filter(item => item.kind === kind);
       if (!mine.length) {
         return null;
       }
+      const def = kinds[kind];
+      const fromFoot = !!(def.parts || def.round);
       const b = new Builder();
-      kinds[kind].build(b);
-      const mesh = new THREE.InstancedMesh(b.geometry(), materials.solid, mine.length);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
+      b.at(0, fromFoot ? -def.y : 0, 0, 0, () => def.build(b));
+      const meshes = ['solid', 'glow']
+        .filter(name => b.parts[name].length)
+        .map(name => {
+          const mesh = new THREE.InstancedMesh(b.geometry(name), materials[name], mine.length);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = mine.length === 1;
+          scene.add(mesh);
+          return mesh;
+        });
       const bodies = mine.map((item, i) => {
+        const s = item.s || 1;
+        const mass = def.mass * s * s;
         const body = new CANNON.Body({
-          mass: kinds[kind].mass,
-          shape: kinds[kind].shape(),
+          mass,
           collisionFilterGroup: THING,
           linearDamping: kind === 'ball' ? 0.25 : 0.12,
-          angularDamping: kind === 'ball' ? 0.25 : 0.2,
+          angularDamping: kind === 'ball' ? 0.25 : fromFoot ? 0.35 : 0.2,
           sleepSpeedLimit: 0.25,
           sleepTimeLimit: 0.5,
         });
-        body.position.set(item.x, kinds[kind].y + (item.y || 0), item.z);
+        if (def.parts) {
+          def.parts.forEach(([hx, hy, hz, x, y, z]) =>
+            body.addShape(
+              new CANNON.Box(new CANNON.Vec3(hx * s, hy * s, hz * s)),
+              new CANNON.Vec3(x * s, (y - def.y) * s, z * s),
+            ),
+          );
+        } else {
+          body.addShape(def.round ? new CANNON.Sphere(def.round) : def.shape());
+        }
+        const land = landHeight(item.x, item.z);
+        body.tilted = land > -0.7 && Math.abs(land) > 0.02;
+        const foot = body.tilted ? land : 0;
+        body.position.set(item.x, foot + def.y * s + (item.y || 0), item.z);
+        body.item = item;
+        body.scale = s;
+        body.weighty = mass >= 1.4 && fromFoot;
         body.home = { position: body.position.clone(), quaternion: null };
         body.quaternion.setFromEuler(0, item.ry || 0, 0);
         body.home.quaternion = body.quaternion.clone();
         body.addEventListener('collide', e => {
+          const power = Math.abs(e.contact.getImpactVelocityAlongNormal());
+          if (e.body === rider) {
+            // Shoving something heavy costs speed: both leave at the speed they'd share
+            if (power > 1 && !(body.shoved > 0)) {
+              shove *= BIKE_MASS / (BIKE_MASS + mass);
+              body.shoved = 0.4;
+              if (body.weighty) {
+                // Hit low down, it tips away from the bike; the harder the hit the further it goes
+                const dx = body.position.x - rider.position.x;
+                const dz = body.position.z - rider.position.z;
+                const tip = (Math.min(power, 22) * 0.3) / (Math.hypot(dx, dz) || 1);
+                body.angularVelocity.x += dz * tip;
+                body.angularVelocity.z -= dx * tip;
+              }
+            }
+          }
           if (e.body === rider || kind === 'pin') {
-            onHit(Math.abs(e.contact.getImpactVelocityAlongNormal()), kind);
+            on.hit(power, kind, mass);
+          } else if (body.weighty && e.body.mass === 0 && power > 3) {
+            on.fall(power, body.position, mass);
           }
         });
         body.sleep();
         world.addBody(body);
-        mesh.setColorAt(i, new THREE.Color(item.color || '#ffffff'));
+        meshes[0].setColorAt(i, new THREE.Color(item.color || '#ffffff'));
+        if (item.group) {
+          // Lettering that belongs to it, placed from the foot up
+          body.board = new THREE.Group();
+          item.group.position.y = -def.y;
+          body.board.add(item.group);
+          scene.add(body.board);
+        }
         return body;
       });
-      scene.add(mesh);
-      return { mesh, bodies, kind };
+      return { meshes, bodies, kind, fromFoot };
     })
     .filter(Boolean);
+
+  // cannon-es measures a body when it is made, which is before it was put in its place
+  world.bodies.forEach(body => (body.aabbNeedsUpdate = true));
 
   const ballBody = groups.find(g => g.kind === 'ball')?.bodies[0];
   const resetBall = () => {
     ballBody.velocity.setZero();
     ballBody.angularVelocity.setZero();
     ballBody.position.set(PITCH.x, 3, PITCH.z);
+    ballBody.aabbNeedsUpdate = true;
     ballBody.wakeUp();
   };
   const pins = groups.find(g => g.kind === 'pin')?.bodies || [];
@@ -248,16 +392,22 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
   let goalWait = 0;
   let onGoal = () => {};
 
+  const bulb = new THREE.Vector3();
   const sync = force =>
-    groups.forEach(({ mesh, bodies }) => {
+    groups.forEach(({ meshes, bodies }) => {
       let moved = force;
       bodies.forEach((body, i) => {
-        if (!force && body.sleepState === CANNON.Body.SLEEPING) {
+        const asleep = body.sleepState === CANNON.Body.SLEEPING;
+        if (asleep) {
+          release(body);
+        }
+        if (asleep && !force && !body.stale) {
           return;
         }
+        body.stale = false;
         moved = true;
-        const wet = landHeight(body.position.x, body.position.z) < -0.7;
-        body.collisionFilterMask = wet ? THING | BIKE : LAND | THING | BIKE;
+        const { item } = body;
+        const wet = !asleep && support(body);
         if (wet && body.position.y < WATER_Y + 0.3) {
           // Bob on the river instead of sinking
           body.velocity.y += (WATER_Y + 0.25 - body.position.y) * 1.6 - body.velocity.y * 0.12;
@@ -266,16 +416,99 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
         }
         dummy.position.copy(body.position);
         dummy.quaternion.copy(body.quaternion);
+        dummy.scale.setScalar(body.scale);
         dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
+        meshes.forEach(mesh => mesh.setMatrixAt(i, dummy.matrix));
+        if (body.board) {
+          body.board.position.copy(dummy.position);
+          body.board.quaternion.copy(dummy.quaternion);
+        }
+        if (item.light && !force) {
+          bulb.set(...item.bulb);
+          bulb.y -= kinds[item.kind].y;
+          bulb.applyMatrix4(dummy.matrix);
+          const ground = Math.max(0, landHeight(bulb.x, bulb.z));
+          on.light(item.light, bulb.x, bulb.y, bulb.z, ground);
+        }
       });
       if (moved) {
-        mesh.instanceMatrix.needsUpdate = true;
+        meshes.forEach(mesh => {
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.frustumCulled) {
+            mesh.computeBoundingSphere();
+          }
+        });
       }
     });
   sync(true);
 
+  const putBack = body => {
+    body.velocity.setZero();
+    body.angularVelocity.setZero();
+    body.position.copy(body.home.position);
+    body.quaternion.copy(body.home.quaternion);
+    body.sleep();
+    body.stale = true;
+    body.aabbNeedsUpdate = true;
+  };
+  const loose = groups
+    .filter(g => !['ball', 'pin', 'bowl'].includes(g.kind))
+    .reduce((all, g) => all.concat(g.bodies), []);
+  let round = 0;
+  /** While nobody is looking, somebody tidies up. Checks a few things per frame. */
+  const tidyFar = pos => {
+    for (let n = 0; n < 12; n++) {
+      round = (round + 1) % loose.length;
+      const body = loose[round];
+      const { position: p, home } = body;
+      if (
+        body.position.distanceTo(home.position) > 0.3 &&
+        Math.hypot(p.x - pos.x, p.z - pos.z) > FAR &&
+        Math.hypot(home.position.x - pos.x, home.position.z - pos.z) > FAR
+      ) {
+        putBack(body);
+      }
+    }
+  };
+
+  /** Keeps heavy things from being ridden through, and nothing from being shot into the sky. */
+  const settleHits = bike => {
+    const { pos, vel } = bike.state;
+    if (shove < 1) {
+      vel.x *= shove;
+      vel.z *= shove;
+      bike.state.nodV -= (1 - shove) * 9;
+      shove = 1;
+    }
+    const top = Math.max(5, Math.hypot(vel.x, vel.z) * 1.25);
+    world.contacts.forEach(c => {
+      const flip = c.bi === rider ? 1 : c.bj === rider ? -1 : 0;
+      const body = flip === 1 ? c.bj : c.bi;
+      if (!flip || !body.weighty) {
+        return;
+      }
+      const v = body.velocity;
+      const speed = Math.hypot(v.x, v.z);
+      if (speed > top) {
+        v.x *= top / speed;
+        v.z *= top / speed;
+      }
+      v.y = Math.min(v.y, body.mass > 5 ? 0.8 : 4.5); // the heavy ones topple, they don't hop
+      const depth =
+        (c.bi.position.x + c.ri.x - c.bj.position.x - c.rj.x) * c.ni.x +
+        (c.bi.position.y + c.ri.y - c.bj.position.y - c.rj.y) * c.ni.y +
+        (c.bi.position.z + c.ri.z - c.bj.position.z - c.rj.z) * c.ni.z;
+      if (depth > 0.04 && Math.abs(c.ni.y) < 0.6) {
+        const back = (Math.min(depth, 0.5) * body.mass) / (body.mass + BIKE_MASS) / 2;
+        pos.x -= c.ni.x * flip * back;
+        pos.z -= c.ni.z * flip * back;
+      }
+    });
+  };
+
   return {
+    /** Everything that can be knocked about, for tests. */
+    groups,
     set onGoal(fn) {
       onGoal = fn;
     },
@@ -286,26 +519,27 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
     reset(...names) {
       groups
         .filter(g => names.some(name => g.kind.startsWith(name)))
-        .forEach(g =>
-          g.bodies.forEach(body => {
-            body.velocity.setZero();
-            body.angularVelocity.setZero();
-            body.position.copy(body.home.position);
-            body.quaternion.copy(body.home.quaternion);
-            body.wakeUp();
-          }),
-        );
+        .forEach(g => g.bodies.forEach(putBack));
       told = false;
       settle = 0;
+    },
+    /** Stands everything in town up again. */
+    tidy() {
+      loose.filter(body => body.position.distanceTo(body.home.position) > 0.05).forEach(putBack);
     },
     update(dt, bike) {
       const { pos, vel, heading } = bike.state;
       rider.position.set(pos.x, pos.y, pos.z);
       rider.velocity.set(vel.x, 0, vel.z);
       rider.quaternion.setFromEuler(0, heading, 0);
+      rider.aabbNeedsUpdate = true;
       groups.forEach(g =>
         g.bodies.forEach(body => {
+          if (body.shoved > 0) {
+            body.shoved -= dt;
+          }
           if (
+            !g.fromFoot &&
             body.sleepState === CANNON.Body.SLEEPING &&
             Math.hypot(body.position.x - pos.x, body.position.z - pos.z) < 3
           ) {
@@ -314,7 +548,9 @@ export const createProps = (scene, materials, list, letters, colliders, onHit) =
         }),
       );
       world.step(1 / 60, dt, 3);
+      settleHits(bike);
       sync(false);
+      tidyFar(pos);
       if (bowl && !told) {
         const hit = down();
         settle = hit ? settle + dt : 0;

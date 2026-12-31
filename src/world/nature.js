@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shakes } from './builder';
 import { landHeight } from './layout';
 
 /** Leaves scattered over a ball, lit as if the ball were solid: soft from far, leafy up close. */
@@ -46,6 +47,7 @@ export const createFoliage = (scene, shared, clusters, rng, small) => {
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true });
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = shared.time;
+    shakes(shader, shared);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace(
@@ -146,7 +148,7 @@ export const palm = (b, x, z, rng) => {
   }
 };
 
-const stone = (b, x, y, z, r, rng, hex) => {
+export const stone = (b, x, y, z, r, rng, hex) => {
   const g = new THREE.IcosahedronGeometry(1, 1);
   const p = g.attributes.position;
   const seen = {};
@@ -163,13 +165,20 @@ const stone = (b, x, y, z, r, rng, hex) => {
   });
 };
 
-export const rocks = (b, x, z, size, rng) => {
-  const y = landHeight(x, z);
-  const hexes = ['#b9b2c4', '#a59eb4', '#cbc3cc'];
-  stone(b, x, y + size * 0.25, z, size, rng, hexes[0]);
-  stone(b, x + size * 1.1, y + size * 0.1, z + size * 0.5, size * 0.55, rng, hexes[1]);
+/** A few stones lying together, each of them loose. */
+export const rocks = (props, x, z, size, rng, kinds) => {
+  const lay = (dx, dz, s) =>
+    props.push({
+      kind: `stone${Math.floor(rng() * kinds)}`,
+      x: x + dx * size,
+      z: z + dz * size,
+      ry: rng() * 6,
+      s,
+    });
+  lay(0, 0, size);
+  lay(1.45, 0.6, size * 0.55);
   if (rng() > 0.4) {
-    stone(b, x - size * 0.8, y + size * 0.08, z + size * 0.8, size * 0.38, rng, hexes[2]);
+    lay(-1.05, 1.05, size * 0.38);
   }
 };
 

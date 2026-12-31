@@ -138,6 +138,11 @@ export const createAudio = () => {
     clack: live(power =>
       burst(1500 + Math.random() * 900, 0.08, clamp(power / 26, 0.03, 0.25), 'bandpass'),
     ),
+    clang: live(power =>
+      [523, 1244, 1873].forEach((f, i) =>
+        tone(f, 0, 0.9 - i * 0.2, 'triangle', clamp(power / 90, 0.02, 0.14) / (i + 1)),
+      ),
+    ),
     splash: live(() => burst(2400, 0.8, 0.4)),
     deliver: live(() => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.085, 0.42))),
     finale: live(() =>

@@ -78,6 +78,9 @@ export const createWorld = async ({
     sunDir: { value: new THREE.Vector3(0, 1, 0) },
     focus: { value: new THREE.Vector2() },
     bike: { value: new THREE.Vector3() },
+    // What the last knock set quivering: how far it leans now, and where it stands and how wide it is
+    bump: { value: new THREE.Vector2() },
+    bumpAt: { value: new THREE.Vector4() },
     cameraRight: { value: new THREE.Vector2(1, 0) },
   };
 
@@ -108,18 +111,29 @@ export const createWorld = async ({
   const audio = createAudio();
   const fx = createFx(scene);
   const bike = createBike(scene, renderer, materials, town.colliders);
-  const props = createProps(
-    scene,
-    materials,
-    town.props,
-    letters,
-    town.colliders,
-    (power, kind) => {
-      if (power > 1) {
-        audio.clack(power * (kind === 'crate' ? 2 : 1.2));
+  const props = createProps(scene, materials, town.props, letters, town.colliders, {
+    hit: (power, kind, mass) => {
+      if (power <= 1) {
+        return;
+      }
+      if (kind === 'lamp') {
+        audio.clang(power);
+      } else if (mass > 1.8) {
+        audio.thud(power * 0.8);
+      }
+      audio.clack(power * (kind === 'crate' ? 2 : 1.2));
+    },
+    fall: (power, p, mass) => {
+      const { pos } = bike.state;
+      if (Math.hypot(p.x - pos.x, p.z - pos.z) < 40) {
+        audio.thud(power * 0.5);
+        for (let i = 0; i < Math.min(10, 2 + mass); i++) {
+          fx.dust({ x: p.x, y: Math.max(0, landHeight(p.x, p.z)), z: p.z }, '#e6cfa6');
+        }
       }
     },
-  );
+    light: town.moveLight,
+  });
 
   const machines = createMachines(scene, materials);
   const life = createLife(scene, materials, shared, {
@@ -159,8 +173,34 @@ export const createWorld = async ({
   const reload = () => bike.setParcels(remaining());
   reload();
 
-  bike.events.hit = power => {
+  let quiver = null;
+  bike.events.hit = (power, what) => {
     audio.thud(power);
+    if (what && what.sway) {
+      const { x, z } = bike.state.pos;
+      const away = Math.hypot(what.x - x, what.z - z) || 1;
+      const y = landHeight(what.x, what.z);
+      quiver = {
+        t: 0,
+        x: ((what.x - x) / away) * clamp(power * 0.07, 0.15, 0.9),
+        z: ((what.z - z) / away) * clamp(power * 0.07, 0.15, 0.9),
+      };
+      shared.bumpAt.value.set(what.x, y, what.z, what.sway);
+      if (what.sway > 2 && power > 3) {
+        fx.leaves(what.x, y + 4.2, what.z, Math.min(26, 6 + power));
+      }
+    }
+  };
+  const updateQuiver = dt => {
+    if (quiver) {
+      quiver.t += dt;
+      const now = Math.exp(-quiver.t * 2.4) * Math.sin(quiver.t * 15);
+      shared.bump.value.set(quiver.x * now, quiver.z * now);
+      if (quiver.t > 2.2) {
+        quiver = null;
+        shared.bump.value.set(0, 0);
+      }
+    }
   };
   bike.events.land = drop => {
     audio.thud(drop);
@@ -251,7 +291,7 @@ export const createWorld = async ({
 
   const respawn = () => {
     put(START.x, START.z, START.h);
-    props.reset('letter', 'crate', 'stool', 'cone', 'melon', 'beachball');
+    props.tidy();
     if (race.running) {
       race.stop();
       on.race(null);
@@ -488,6 +528,7 @@ export const createWorld = async ({
       );
     }
     props.update(dt, bike);
+    updateQuiver(dt);
     const time = shared.time.value;
     town.update(time);
     machines.update(time, dt);

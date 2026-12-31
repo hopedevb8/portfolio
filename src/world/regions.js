@@ -14,6 +14,7 @@ import {
   groundHeight,
   landHeight,
 } from './layout';
+import { lounger, table, umbrella } from './loose';
 import { karst } from './nature';
 import { awning, buildBuffalo, lampPost, tiledRoof } from './town';
 
@@ -389,40 +390,11 @@ const buildSeaside = (b, signs, colliders, places, props, lamps, clusters, rng) 
     [162, 25],
     [168, 21],
   ].forEach(([x, z], i) => {
-    const h = Math.max(0, landHeight(x, z));
-    b.cyl('#f4f4ef', 0.05, 0.05, 2.7, x, h - 0.1, z);
-    for (let k = 0; k < 8; k++) {
-      const wedge = new THREE.CylinderGeometry(
-        0.04,
-        1.75,
-        0.6,
-        4,
-        1,
-        false,
-        (k / 8) * Math.PI * 2,
-        Math.PI / 4,
-      );
-      b.add(
-        wedge,
-        k % 2 ? '#fff7e6' : ['#e2452f', '#2f73d0', '#fbbc2a', '#2aa07f', '#e2452f'][i],
-        x,
-        h + 2.7,
-        z,
-        { ao: 1 },
-      );
-    }
-    b.box(
-      ['#5be2d4', '#ff8fa8', '#fbbc2a', '#ff8fa8', '#5be2d4'][i],
-      0.8,
-      0.12,
-      2,
-      x + 1.5,
-      h + 0.3,
-      z,
-      { ao: 1 },
-    );
-    b.box('#ffffff', 0.8, 0.1, 0.8, x + 1.5, h + 0.55, z - 1.05, { rx: 0.7, ao: 1 });
-    colliders.push({ x, z, r: 0.15 });
+    const shade = ['#e2452f', '#2f73d0', '#fbbc2a', '#2aa07f', '#e2452f'][i];
+    const seat = ['#5be2d4', '#ff8fa8', '#fbbc2a', '#ff8fa8', '#5be2d4'][i];
+    props.push({ kind: `umbrella${shade}`, def: umbrella(shade), x, z });
+    props.push({ kind: `lounger${seat}`, def: lounger(seat), x: x + 1.5, z });
+    colliders.push({ x, z, r: 0.15, loose: true });
     props.push({ kind: 'beachball', x: x - 1.8, z: z - 1.2 });
   });
   // Round basket boats pulled up on the sand
@@ -431,42 +403,39 @@ const buildSeaside = (b, signs, colliders, places, props, lamps, clusters, rng) 
     [138.6, 25.6],
     [172, 14],
   ].forEach(([x, z], i) => {
-    b.at(x, Math.max(-0.1, landHeight(x, z)), z, i, () => {
-      b.add(
-        new THREE.SphereGeometry(1.15, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-        '#b88a4e',
-        0,
-        0.72,
-        0,
-        { s: [1, 0.62, 1], ao: 0.75 },
-      );
-      b.cyl('#8f6236', 1.02, 0.9, 0.05, 0, 0.55, 0);
-      b.torus('#8f6236', 1.14, 0.09, 0, 0.72, 0, { rx: Math.PI / 2 });
-      b.tube(
-        '#c58f58',
-        [
-          [-0.9, 0.85, 0.2],
-          [1.3, 1.1, -0.2],
-        ],
-        0.05,
-      );
-    });
-    colliders.push({ x, z, r: 1.15, h: 1.2 });
+    props.push({ kind: 'basket', x, z, ry: i });
+    colliders.push({ x, z, r: 1.15, loose: true });
   });
   // Seafood shack on the seaside square
-  b.at(151, 0, 4.4, 0, () => {
-    b.box('#5be2d4', 5, 1.1, 1.8, 0, 0, 0, { round: 0.05 });
-    b.box('#fff3dc', 5.2, 0.12, 2, 0, 1.1, 0, { ao: 1 });
-    [
-      [-2.4, -0.8],
-      [2.4, -0.8],
-      [-2.4, 0.8],
-      [2.4, 0.8],
-    ].forEach(([px, pz]) => b.cyl(WOOD, 0.07, 0.07, 3, px, 0, pz));
-    b.at(0, 0, -0.95, 0, () => awning(b, 5.6, 3.35, ['#2f73d0', '#fff7e6']));
-    ['#e2452f', '#ff9a3c', '#8fd0e6', '#e2452f', '#f7ead0'].forEach((hex, i) =>
-      b.box(hex, 0.75, 0.2, 0.7, -1.8 + i * 0.9, 1.22, 0.2, { round: 0.06, ao: 1 }),
-    );
+  const shack = new THREE.Group();
+  props.push({
+    kind: 'shack',
+    x: 151,
+    z: 4.4,
+    group: shack,
+    def: {
+      mass: 11,
+      y: 0.7,
+      parts: [
+        [2.5, 0.6, 0.95, 0, 0.6, 0],
+        [2.4, 0.9, 0.08, 0, 2.1, -0.8],
+        [2.7, 0.15, 0.9, 0, 3.1, 0],
+      ],
+      build: b2 => {
+        b2.box('#5be2d4', 5, 1.1, 1.8, 0, 0, 0, { round: 0.05 });
+        b2.box('#fff3dc', 5.2, 0.12, 2, 0, 1.1, 0, { ao: 1 });
+        [
+          [-2.4, -0.8],
+          [2.4, -0.8],
+          [-2.4, 0.8],
+          [2.4, 0.8],
+        ].forEach(([px, pz]) => b2.cyl(WOOD, 0.07, 0.07, 3, px, 0, pz));
+        b2.at(0, 0, -0.95, 0, () => awning(b2, 5.6, 3.35, ['#2f73d0', '#fff7e6']));
+        ['#e2452f', '#ff9a3c', '#8fd0e6', '#e2452f', '#f7ead0'].forEach((hex, i) =>
+          b2.box(hex, 0.75, 0.2, 0.7, -1.8 + i * 0.9, 1.22, 0.2, { round: 0.06, ao: 1 }),
+        );
+      },
+    },
   });
   signs.add({
     text: 'HẢI SẢN',
@@ -475,16 +444,16 @@ const buildSeaside = (b, signs, colliders, places, props, lamps, clusters, rng) 
     h: 1,
     bg: '#cf3a24',
     fg: '#ffffff',
-    position: [151, 0.56, 5.33],
+    position: [0, 0.56, 0.93],
+    parent: shack,
   });
-  colliders.push({ x: 151, z: 4.4, hx: 2.7, hz: 1.1, h: 3 });
+  colliders.push({ x: 151, z: 4.4, hx: 2.7, hz: 1.1, loose: true });
   [
     [148.5, 9],
     [153, 9.6],
   ].forEach(([tx, tz], t) => {
-    b.cyl('#e2452f', 0.6, 0.55, 0.07, tx, 0.62, tz);
-    b.cyl('#e2452f', 0.06, 0.32, 0.62, tx, 0, tz);
-    colliders.push({ x: tx, z: tz, r: 0.42, h: 0.7 });
+    props.push({ kind: 'beach-table', def: table('#e2452f'), x: tx, z: tz });
+    colliders.push({ x: tx, z: tz, r: 0.42, loose: true });
     for (let i = 0; i < 4; i++) {
       const a = i * 1.571 + t;
       props.push({
@@ -501,7 +470,7 @@ const buildSeaside = (b, signs, colliders, places, props, lamps, clusters, rng) 
     [139, -9.4],
     [146, 12],
     [163, 11],
-  ].forEach(([x, z]) => lampPost(b, lamps, x, z, 1));
+  ].forEach(([x, z]) => lampPost(props, lamps, x, z, 1));
 
   // Bowling lane
   const { x: lx, z: lz, w, d } = BOWLING;
@@ -599,21 +568,43 @@ const buildFair = (b, signs, colliders, places, props, lamps) => {
   wares.forEach(([name, hex, goods], i) => {
     const sx = x - 13 + i * 6.4;
     const sz = z + 17.4 - Math.abs(i - 2) * 1.3 - 34;
-    b.at(sx, 0, sz, 0, () => {
-      b.box(hex, 4, 1.1, 1.4, 0, 0, 0, { round: 0.04 });
-      b.box('#fff3dc', 4.2, 0.1, 1.6, 0, 1.1, 0, { ao: 1 });
-      [1, -1].forEach(s => b.box(WOOD, 0.12, 3, 0.12, s * 1.9, 0, -0.6));
-      b.at(0, 0, -0.75, 0, () => awning(b, 4.6, 3.2, [hex, '#fff7e6']));
-      goods.forEach((g, k) => {
-        for (let q = 0; q < 3; q++) {
-          b.ball(g, 0.2, -1.4 + k * 0.92 + (q - 1) * 0.26, 1.36 + (q === 1 ? 0.12 : 0), 0.15, {
-            seg: 8,
-            rings: 6,
-            s: [1.1, 0.8, 1],
-          });
-        }
-      });
-      b.ball('#ffdf94', 0.17, 0, 2.6, 0.2, { glow: true });
+    const stall = new THREE.Group();
+    const light = [sx, sz + 1.6, 4];
+    lamps.push(light);
+    props.push({
+      kind: `stall${i}`,
+      x: sx,
+      z: sz,
+      group: stall,
+      light,
+      bulb: [0, 3.2, 1.6],
+      def: {
+        mass: 8,
+        y: 0.7,
+        parts: [
+          [2, 0.6, 0.75, 0, 0.6, 0],
+          [1.95, 0.9, 0.08, 0, 2.1, -0.6],
+          [2.2, 0.15, 0.85, 0, 3, 0.1],
+        ],
+        build: b2 => {
+          b2.box(hex, 4, 1.1, 1.4, 0, 0, 0, { round: 0.04 });
+          b2.box('#fff3dc', 4.2, 0.1, 1.6, 0, 1.1, 0, { ao: 1 });
+          [1, -1].forEach(s => b2.box(WOOD, 0.12, 3, 0.12, s * 1.9, 0, -0.6));
+          b2.at(0, 0, -0.75, 0, () => awning(b2, 4.6, 3.2, [hex, '#fff7e6']));
+          b2.ball('#ffdf94', 0.17, 0, 2.6, 0.2, { glow: true });
+        },
+      },
+    });
+    goods.forEach((color, k) => {
+      for (let q = 0; q < 6; q++) {
+        props.push({
+          kind: 'goods',
+          color,
+          x: sx - 1.4 + k * 0.94 + ((q % 3) - 1) * 0.37,
+          y: 1.2,
+          z: sz + 0.35 - Math.floor(q / 3) * 0.4,
+        });
+      }
     });
     signs.add({
       text: name,
@@ -621,10 +612,10 @@ const buildFair = (b, signs, colliders, places, props, lamps) => {
       h: 0.72,
       bg: '#fff7e6',
       fg: '#16203a',
-      position: [sx, 0.6, sz + 0.73],
+      position: [0, 0.6, 0.73],
+      parent: stall,
     });
-    colliders.push({ x: sx, z: sz, hx: 2.1, hz: 0.8, h: 3 });
-    lamps.push([sx, sz + 1.6, 4]);
+    colliders.push({ x: sx, z: sz, hx: 2.1, hz: 0.8, loose: true });
   });
   // Lights strung across the square
   const poles = [
@@ -635,7 +626,7 @@ const buildFair = (b, signs, colliders, places, props, lamps) => {
   ];
   poles.forEach(([px, pz]) => {
     b.cyl(WOOD, 0.1, 0.13, 6, px, 0, pz);
-    colliders.push({ x: px, z: pz, r: 0.18 });
+    colliders.push({ x: px, z: pz, r: 0.18, sway: 1 });
   });
   const hues = ['#ff6b4a', '#ffc24a', '#5be2d4', '#ff8fb0', '#b8e35c'];
   [
@@ -655,9 +646,8 @@ const buildFair = (b, signs, colliders, places, props, lamps) => {
     }
   });
   // Drum stand for the lion dance
-  b.cyl('#cf3a24', 0.75, 0.65, 1, x + 8.6, 0, z + 1);
-  b.cyl('#fff3dc', 0.77, 0.77, 0.08, x + 8.6, 1, z + 1);
-  colliders.push({ x: x + 8.6, z: z + 1, r: 0.8, h: 1.2 });
+  props.push({ kind: 'drum', x: x + 8.6, z: z + 1 });
+  colliders.push({ x: x + 8.6, z: z + 1, r: 0.8, loose: true });
   colliders.push({ x: x - 9, z: z - 7.5, hx: 3.2, hz: 1.6 }); // the big wheel's feet
   colliders.push({ x: x + 9.5, z: z - 7, r: 3.9 }); // roundabout
   places.push({

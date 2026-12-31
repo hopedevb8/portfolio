@@ -172,10 +172,34 @@ export class Builder {
   }
 }
 
+/** Lets a tree or a pole that was just hit quiver, wherever `shared.bump` says it stands. */
+export const shakes = (shader, shared) => {
+  shader.uniforms.uBump = shared.bump;
+  shader.uniforms.uBumpAt = shared.bumpAt;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform vec2 uBump;\nuniform vec4 uBumpAt;')
+    .replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+if (abs(uBump.x) + abs(uBump.y) > 0.0005) {
+  vec4 stands = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    stands = instanceMatrix * stands;
+  #endif
+  stands = modelMatrix * stands;
+  float near = 1.0 - smoothstep(uBumpAt.w * 0.7, uBumpAt.w, distance(stands.xz, uBumpAt.xz));
+  float high = max(0.0, stands.y - uBumpAt.y) * 0.2;
+  mvPosition.xyz += mat3(viewMatrix) * vec3(uBump.x, 0.0, uBump.y) * near * high * sqrt(high);
+  gl_Position = projectionMatrix * mvPosition;
+}`,
+    );
+};
+
 export const createMaterials = shared => {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   // Weathering: paint, plaster and wood are never one flat colour
   solid.onBeforeCompile = shader => {
+    shakes(shader, shared);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRaw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRaw = position;');
@@ -191,6 +215,7 @@ diffuseColor.rgb *= 0.88 + stain * 0.16 + grain * 0.07;`,
   };
   const glow = new THREE.MeshLambertMaterial({ vertexColors: true });
   glow.onBeforeCompile = shader => {
+    shakes(shader, shared);
     shader.uniforms.uNight = shared.night;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
@@ -204,5 +229,6 @@ diffuseColor.rgb *= 0.88 + stain * 0.16 + grain * 0.07;`,
       );
   };
   const leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  leaf.onBeforeCompile = shader => shakes(shader, shared);
   return { solid, glow, leaf };
 };

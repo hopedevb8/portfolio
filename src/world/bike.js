@@ -336,6 +336,7 @@ export const createBike = (scene, renderer, materials, colliders) => {
 
   const collide = () => {
     let hit = 0;
+    let what = null;
     [0.75, -0.75].forEach(offset => {
       const px = s.pos.x + forward.x * offset;
       const pz = s.pos.z + forward.z * offset;
@@ -384,14 +385,17 @@ export const createBike = (scene, renderer, materials, colliders) => {
           if (into < 0) {
             s.vel.x -= nx * into * 1.35;
             s.vel.z -= nz * into * 1.35;
-            hit = Math.max(hit, -into);
+            if (-into > hit) {
+              hit = -into;
+              what = c;
+            }
           }
         }
       });
     });
     if (hit > 1.5) {
       s.nodV -= hit * 0.3;
-      events.hit(hit);
+      events.hit(hit, what);
     }
   };
 
