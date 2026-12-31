@@ -33,9 +33,10 @@ export const FILLERS = [
   ...[-26, -13, 0, 13, 26].map(x => ({ x, front: STREET_B - 4 })),
 ];
 
-export const MILESTONES = [-13, -26, -39, -52, -64].map(x => ({ x, z: SOUTH_ROAD - 4.6 }));
+export const MILESTONES = [-10, -19.5, -29, -50, -60].map(x => ({ x, z: SOUTH_ROAD - 4.6 }));
 export const CAFE = { x: 13, z: 30 };
 export const DOCK = { x: 32, z: 25.5 };
+export const DECK = { x: 32, w: 4.4, from: 20.4, to: 29.6, y: 0.14 };
 export const POST = { x: 53, z: 33 };
 export const PITCH = { x: 62, z: -21, w: 15, d: 21 };
 
@@ -46,16 +47,80 @@ export const PADDIES = [
 ];
 
 export const ROADS = [
-  { w: 5, pts: [[0, 40], [0, 20]] },
-  { w: 5, pts: [[0, 4], [0, STREET_B]] },
-  { w: 5.4, pts: [[-46, STREET_A], [56, STREET_A]] },
-  { w: 5.4, pts: [[-46, STREET_B], [46, STREET_B]] },
-  { w: 5, pts: [[-46, STREET_A], [-46, STREET_B]] },
-  { w: 5, pts: [[46, STREET_A], [46, STREET_B]] },
-  { w: 5, pts: [[-66, SOUTH_ROAD], [-40, SOUTH_ROAD + 1], [-20, SOUTH_ROAD - 0.6], [0, SOUTH_ROAD], [22, SOUTH_ROAD + 0.8], [60, SOUTH_ROAD]] },
-  { w: 3.4, pts: [[32, SOUTH_ROAD], [32, 27]] },
-  { w: 3.4, pts: [[-40, SOUTH_ROAD], [-40, 17]] },
-  { w: 3.4, pts: [[-40, STREET_A], [-40, -1]] },
+  {
+    w: 5,
+    pts: [
+      [0, 40],
+      [0, 20],
+    ],
+  },
+  {
+    w: 5,
+    pts: [
+      [0, 4],
+      [0, STREET_B],
+    ],
+  },
+  {
+    w: 5.4,
+    pts: [
+      [-46, STREET_A],
+      [56, STREET_A],
+    ],
+  },
+  {
+    w: 5.4,
+    pts: [
+      [-46, STREET_B],
+      [46, STREET_B],
+    ],
+  },
+  {
+    w: 5,
+    pts: [
+      [-46, STREET_A],
+      [-46, STREET_B],
+    ],
+  },
+  {
+    w: 5,
+    pts: [
+      [46, STREET_A],
+      [46, STREET_B],
+    ],
+  },
+  {
+    w: 5,
+    pts: [
+      [-66, SOUTH_ROAD],
+      [-40, SOUTH_ROAD + 1],
+      [-20, SOUTH_ROAD - 0.6],
+      [0, SOUTH_ROAD],
+      [22, SOUTH_ROAD + 0.8],
+      [60, SOUTH_ROAD],
+    ],
+  },
+  {
+    w: 3.4,
+    pts: [
+      [32, SOUTH_ROAD],
+      [32, 27],
+    ],
+  },
+  {
+    w: 3.4,
+    pts: [
+      [-40, SOUTH_ROAD],
+      [-40, 17],
+    ],
+  },
+  {
+    w: 3.4,
+    pts: [
+      [-40, STREET_A],
+      [-40, -1],
+    ],
+  },
 ];
 
 export const riverZ = x => 12 + 4 * Math.sin(x * 0.045);
@@ -94,9 +159,12 @@ export const rampHeight = (x, z) => {
   return -Infinity;
 };
 
+const deckHeight = (x, z) =>
+  Math.abs(x - DECK.x) < DECK.w / 2 && z > DECK.from && z < DECK.to ? DECK.y : -Infinity;
+
 /** Height of whatever a wheel would rest on. */
 export const groundHeight = (x, z) =>
-  Math.max(landHeight(x, z), bridgeHeight(x, z), rampHeight(x, z));
+  Math.max(landHeight(x, z), bridgeHeight(x, z), rampHeight(x, z), deckHeight(x, z));
 
 export const toU = x => clamp((x + WORLD_W / 2) / WORLD_W);
 export const toV = z => clamp((z + WORLD_D / 2) / WORLD_D);

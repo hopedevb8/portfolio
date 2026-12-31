@@ -14,7 +14,7 @@ const scl = new THREE.Vector3();
  */
 export class Builder {
   constructor() {
-    this.parts = { solid: [], glow: [] };
+    this.parts = { solid: [], glow: [], leaf: [] };
     this.stack = [new THREE.Matrix4()];
   }
 
@@ -63,7 +63,7 @@ export class Builder {
     scl.set(...(Array.isArray(s) ? s : [s, s, s]));
     const m = new THREE.Matrix4().compose(vec.set(x, y, z), quat, scl);
     g = g.applyMatrix4(this.top.clone().multiply(m));
-    this.parts[o.glow ? 'glow' : 'solid'].push(g);
+    this.parts[o.kind || (o.glow ? 'glow' : 'solid')].push(g);
     return this;
   }
 
@@ -115,7 +115,10 @@ export class Builder {
 
   /** `points` is a flat outline in x/y, extruded along z and centred on it. */
   extrude(hex, points, depth, x = 0, y = 0, z = 0, o = {}) {
-    const shape = points instanceof THREE.Shape ? points : new THREE.Shape(points.map(p => new THREE.Vector2(...p)));
+    const shape =
+      points instanceof THREE.Shape
+        ? points
+        : new THREE.Shape(points.map(p => new THREE.Vector2(...p)));
     const g = new THREE.ExtrudeGeometry(shape, {
       depth,
       bevelEnabled: !!o.bevel,
@@ -133,10 +136,10 @@ export class Builder {
     return list.length ? mergeGeometries(list, false) : null;
   }
 
-  /** Everything added so far as a group of at most two meshes. */
+  /** Everything added so far as a group with one mesh per material. */
   build(materials) {
     const group = new THREE.Group();
-    ['solid', 'glow'].forEach(kind => {
+    ['solid', 'glow', 'leaf'].forEach(kind => {
       const g = this.geometry(kind);
       if (g) {
         const mesh = new THREE.Mesh(g, materials[kind]);
@@ -165,5 +168,6 @@ export const createMaterials = shared => {
         'totalEmissiveRadiance += vColor * uNight * 1.15;',
       );
   };
-  return { solid, glow };
+  const leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  return { solid, glow, leaf };
 };

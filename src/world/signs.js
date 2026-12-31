@@ -143,7 +143,8 @@ export class SignAtlas {
       const pad = pw * 0.9;
       const big = ph * (sub ? 0.44 : 0.52);
       fit(ctx, text, DISPLAY, 400, big, pad);
-      const m = ctx.measureText(text);
+      // Measured on a plain capital, so Vietnamese accents don't push the line down
+      const m = ctx.measureText('H');
       const capH = m.actualBoundingBoxAscent;
       const base = sub ? ph * 0.2 + big * 0.36 + capH / 2 + ph * 0.02 : (ph + capH) / 2;
       ctx.fillText(text, pw / 2, base);

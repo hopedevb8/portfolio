@@ -175,10 +175,14 @@ float line = smoothstep(0.455, 0.485, max(tile.x, tile.y));
 vec3 pave = mix(hex(0xe6cfa6), hex(0xdcbf93), hash21(floor(vW.xz * 0.8)) * 0.8);
 pave = mix(pave, hex(0xc4a27a), line * 0.7);
 float isPitch = step(${(PITCH.x - PITCH.w / 2 - 1).toFixed(1)}, vW.x) * step(vW.z, -9.0);
-vec2 pq = abs(vW.xz - vec2(${PITCH.x}.0, ${PITCH.z}.0)) - vec2(${(PITCH.w / 2 - 0.7).toFixed(2)}, ${(PITCH.d / 2 - 0.7).toFixed(2)});
+vec2 pq = abs(vW.xz - vec2(${PITCH.x}.0, ${PITCH.z}.0)) - vec2(${(PITCH.w / 2 - 0.7).toFixed(
+          2,
+        )}, ${(PITCH.d / 2 - 0.7).toFixed(2)});
 float chalk = 1.0 - smoothstep(0.08, 0.14, abs(max(pq.x, pq.y)));
 chalk = max(chalk, (1.0 - smoothstep(0.08, 0.14, abs(vW.z - ${PITCH.z}.0))) * step(pq.x, 0.0));
-chalk = max(chalk, 1.0 - smoothstep(0.08, 0.14, abs(length(vW.xz - vec2(${PITCH.x}.0, ${PITCH.z}.0)) - 2.4)));
+chalk = max(chalk, 1.0 - smoothstep(0.08, 0.14, abs(length(vW.xz - vec2(${PITCH.x}.0, ${
+          PITCH.z
+        }.0)) - 2.4)));
 vec3 pitch = mix(mix(hex(0xc87f4a), hex(0xd99460), n2), hex(0xfff3dc), chalk * 0.85);
 pave = mix(pave, pitch, isPitch);
 col = mix(col, pave, smoothstep(0.42, 0.52, m.b + wob * country * 0.8));
