@@ -9,3 +9,4 @@ public/
 .env.local
 server/data/*.sqlite
 server/uploads/
+.gatsby-config-home/
