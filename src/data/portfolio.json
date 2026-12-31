@@ -1,7 +1,7 @@
 {
   "site": {
     "title": "Dinh Hop",
-    "description": "Dinh Hop is a frontend developer based in Vietnam with 4 years of experience building responsive web and mobile products with Next.js, React.js, React Native, Node.js, Shopify, WordPress, and AWS services.",
+    "description": "Dinh Hop, frontend developer in Vietnam. Shopify stores, Next.js dashboards and React apps for EVISU, Mothercare Hong Kong, 9Proxy and more.",
     "siteUrl": "https://hopedev.pages.dev",
     "image": "/og.png",
     "twitterUsername": ""
@@ -13,16 +13,16 @@
     "email": "nguyendinhhop8400@gmail.com",
     "navLinks": [
       {
-        "name": "About",
-        "url": "/#about"
+        "name": "Work",
+        "url": "/#projects"
       },
       {
         "name": "Experience",
         "url": "/#jobs"
       },
       {
-        "name": "Work",
-        "url": "/#projects"
+        "name": "About",
+        "url": "/#about"
       },
       {
         "name": "Contact",
@@ -46,23 +46,23 @@
     "footer": {
       "creditLink": "https://hopedev.pages.dev/",
       "creditLabel": "Built by Dinh Hop",
-      "creditText": "Frontend Developer focused on React, Next.js, React Native, Shopify, and Node.js."
+      "creditText": "Frontend developer in Vietnam."
     }
   },
   "hero": {
-    "greeting": "Hi, my name is",
-    "headline": "Dinh Hop.",
-    "subheadline": "I build frontend products for web and mobile.",
-    "description": "I'm a frontend developer with 5+ years of experience building responsive products with Next.js, React.js, React Native, Node.js, Shopify, WordPress, and AWS-backed services. I focus on clean UI, reliable delivery, and scalable product experiences.",
-    "ctaLabel": "Let's work together"
+    "greeting": "Hi, I'm",
+    "headline": "Dinh Hop",
+    "subheadline": "I ship frontends.",
+    "description": "Frontend developer in Vietnam. Since 2021 I've been delivering online stores, dashboards and apps with React, Next.js, React Native and Shopify.",
+    "ctaLabel": "Email me"
   },
   "about": {
     "paragraphs": [
-      "I'm Dinh Hop, a frontend developer based in Vietnam who enjoys building products that feel fast, clear, and easy to use. Over the last 4 years, I've focused on modern frontend delivery across product websites, e-commerce, content platforms, and cross-platform apps.",
-      "My work spans Next.js and React applications, React Native mobile experiences, Shopify storefronts, WordPress builds, and Node.js integrations. I've also worked with AWS services to support deployment workflows, third-party integrations, and production-ready web platforms.",
-      "I care about responsive UI, maintainable code, and shipping dependable products with designers, PMs, and engineers. A lot of my recent work has been in e-commerce, content hubs, NFT/community platforms, and internal product tools."
+      "I'm Hop, a frontend developer in Vietnam. I started in 2021 building websites with HTML, CSS and jQuery. By 2025 I was Frontend Sub Lead at Heligate, assigning tasks, reviewing code and keeping releases on time.",
+      "A lot of my work is e-commerce: Shopify stores for EVISU, Mothercare Hong Kong and Best Bean Best Cup. The rest is mostly React and Next.js, from proxy dashboards to NFT communities, plus a React Native app.",
+      "I care about responsive UI, maintainable code and delivering when I said I would."
     ],
-    "skillsIntro": "Here are a few technologies I've been working with recently:",
+    "skillsIntro": "What I work with",
     "skills": [
       "Next.js",
       "React.js",
@@ -78,8 +78,8 @@
   },
   "contact": {
     "overline": "Get In Touch",
-    "title": "Let's build something solid",
-    "description": "I'm open to frontend opportunities, Shopify and WordPress work, React Native builds, and product teams that need a reliable engineer to ship clean UI and maintainable code. If you have a project in mind, send me a message.",
-    "ctaLabel": "Email Me"
+    "title": "Have something to ship?",
+    "description": "I'm open to frontend roles, and to Shopify, WordPress and React Native projects. Tell me what you're building and when it needs to arrive.",
+    "ctaLabel": "Email me"
   }
 }

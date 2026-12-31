@@ -1,11 +1,11 @@
 {
-  "name": "v4",
-  "description": "Personal Website V4",
+  "name": "dinh-hop-portfolio",
+  "description": "Portfolio of Dinh Hop, frontend developer",
   "version": "1.0.0",
-  "author": "Brittany Chiang <brittany.chiang@gmail.com>",
+  "author": "Dinh Hop",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bchiang7/v4"
+    "url": "https://github.com/hopedevb8/portfolio"
   },
   "keywords": [
     "gatsby"
@@ -21,6 +21,7 @@
     "build": "node scripts/run-gatsby.cjs build",
     "develop": "node scripts/run-gatsby.cjs develop",
     "dev:full": "node scripts/dev-full.cjs",
+    "cv:pdf": "node scripts/generate-cv-pdf.cjs",
     "format": "prettier --write \"**/*.{js,jsx,json,md}\"",
     "generate:favicons": "node scripts/generate-favicons.cjs",
     "start": "npm run develop",
@@ -39,9 +40,12 @@
     ]
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.2",
+    "@fontsource/bungee": "^6.0.2",
     "animejs": "^3.1.0",
     "babel-plugin-styled-components": "^1.12.0",
     "better-sqlite3": "^12.11.1",
+    "cannon-es": "^0.20.0",
     "gatsby": "^3.4.1",
     "gatsby-plugin-google-analytics": "^3.4.0",
     "gatsby-plugin-image": "^1.4.0",
@@ -67,7 +71,8 @@
     "react-helmet": "^6.1.0",
     "react-transition-group": "^4.3.0",
     "scrollreveal": "^4.0.5",
-    "styled-components": "^5.3.0"
+    "styled-components": "^5.3.0",
+    "three": "^0.160.1"
   },
   "devDependencies": {
     "@babel/core": "^7.14.0",
