@@ -47,11 +47,11 @@ const Section = styled.section`
     width: 100%;
     min-height: 48px;
     padding: 10px 14px;
-    border: 2px solid var(--ink);
+    border: 1.5px solid var(--ink);
     border-radius: 6px;
-    background: var(--paper);
+    background: #fff;
     color: var(--ink);
-    font: 400 1rem/1.5 'Be Vietnam Pro', system-ui, sans-serif;
+    font: 400 1rem/1.5 var(--text);
   }
 
   textarea {
@@ -72,11 +72,6 @@ const Section = styled.section`
     font-weight: 600;
   }
 
-  h3 {
-    font-size: 1.0625rem;
-    font-weight: 600;
-  }
-
   @media (max-width: 860px) {
     .columns {
       grid-template-columns: minmax(0, 1fr);
@@ -91,7 +86,7 @@ const Section = styled.section`
 
   .address {
     margin: 4px 0 18px;
-    font-size: clamp(1.2rem, 2.4vw, 1.75rem);
+    font-size: clamp(1.15rem, 2vw, 1.5rem);
     font-weight: 600;
     line-height: 1.2;
     max-width: none;
@@ -110,7 +105,7 @@ const Section = styled.section`
 
   .copy {
     ${button};
-    min-width: 9.5em;
+    min-width: 8.6em;
   }
 
   .submit {
@@ -211,8 +206,8 @@ const MessageForm = () => {
           {status === 'sending' ? 'Sending' : 'Send message'}
         </button>
         <p role="status">
-          {status === 'sent' && 'Message sent. I’ll reply by email.'}
-          {status === 'failed' && 'That didn’t send. Please try again, or email me directly.'}
+          {status === 'sent' && 'Got it, thanks. I’ll reply by email.'}
+          {status === 'failed' && 'That didn’t go through. Try again, or send me an email.'}
         </p>
       </div>
     </form>
@@ -243,7 +238,7 @@ const Contact = () => {
         <div className="columns">
           <MessageForm />
           <div>
-            <h3>Prefer email?</h3>
+            <h3>By email</h3>
             <p className="address">{email}</p>
             <div className="actions">
               <a className="mail" href={`mailto:${email}`}>

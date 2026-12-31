@@ -5,17 +5,12 @@
     "title": "BeeProxy",
     "github": "https://github.com/cybersharkjsc/beeprx-fe-module-website",
     "external": "https://beeproxy.com/",
-    "tech": [
-      "Next.js",
-      "Tailwind CSS",
-      "Ant Design",
-      "SASS"
-    ],
+    "tech": ["Next.js", "Tailwind CSS", "Ant Design", "SASS"],
     "company": "HELIGATE",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "A budget-friendly residential proxy provider offering rotating and sticky SOCKS5/HTTP proxies. Developed the modern web dashboard interface featuring interactive country-level geo-targeting, bandwidth usage statistics, and smooth checkout flows."
+    "description": "Dashboard for a proxy service with rotating and sticky SOCKS5 and HTTP proxies. It covers choosing a country, checking bandwidth and paying."
   },
   {
     "id": "9proxy-2025-05-01",
@@ -23,17 +18,12 @@
     "title": "9Proxy",
     "github": "https://github.com/cybersharkjsc/prx-fe-module-website-v2",
     "external": "https://9proxy.com/",
-    "tech": [
-      "Next.js",
-      "Ant Design",
-      "Shadcn UI",
-      "Framer Motion"
-    ],
+    "tech": ["Next.js", "Ant Design", "Shadcn UI", "Framer Motion"],
     "company": "HELIGATE",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "An affordable and versatile residential proxy network for seamless global data collection, offering exceptional performance and reliability even when operating at a large scale."
+    "description": "Website and dashboard for a residential proxy service. Customers pick proxies by country, watch their usage in real time and manage their sessions."
   },
   {
     "id": "magic-eden-trust-and-safety-2024-12-01",
@@ -41,16 +31,12 @@
     "title": "Magic Eden Trust and Safety",
     "github": "https://github.com/HoanNguyenDinh/ME-Trust-and-Safety",
     "external": "https://trustandsafety.magiceden.io/",
-    "tech": [
-      "React.js",
-      "Next.js",
-      "Styled Components"
-    ],
+    "tech": ["React.js", "Next.js", "Styled Components"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "Trust and safety platform experience for Magic Eden, delivering a clearer information architecture and dependable frontend implementation for policy and support content."
+    "description": "The site where Magic Eden published its trust and safety policies and support articles."
   },
   {
     "id": "magic-eden-content-hub-2024-08-01",
@@ -58,17 +44,12 @@
     "title": "Magic Eden Content Hub",
     "github": "https://github.com/hopedevb8/project-me-contenthub",
     "external": "https://blog.magiceden.io/",
-    "tech": [
-      "React.js",
-      "Next.js",
-      "Cloudflare",
-      "Styled Components"
-    ],
+    "tech": ["React.js", "Next.js", "Cloudflare", "Styled Components"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "Content platform for crypto and NFT market updates, built with React and Next.js to support editorial workflows, performance, and scalable content presentation."
+    "description": "Magic Eden’s blog for crypto and NFT market news, built around the way its editors work."
   },
   {
     "id": "mocaverse-2024-06-01",
@@ -76,15 +57,12 @@
     "title": "Mocaverse",
     "github": "https://github.com/branch8/mocaverse-raffle",
     "external": "https://www.mocaverse.xyz/mocana",
-    "tech": [
-      "React.js",
-      "Styled Components"
-    ],
+    "tech": ["React.js", "Styled Components"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "Community-facing product for the Mocaverse ecosystem, built to support an engaging branded experience with interactive frontend flows."
+    "description": "An interactive page for the Mocaverse community, in the brand’s own style."
   },
   {
     "id": "best-bean-best-cup-2023-10-01",
@@ -92,15 +70,12 @@
     "title": "Best Bean Best Cup",
     "github": "https://github.com/HoanNguyenDinh/bbbd",
     "external": "https://bestbeanbestcup.com.au/",
-    "tech": [
-      "Shopify",
-      "jQuery"
-    ],
+    "tech": ["Shopify", "jQuery"],
     "company": "HBS Solutions",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "Coffee brand storefront designed to present a premium product story and convert visitors with a clearer product browsing and purchasing experience."
+    "description": "Shopify store for a coffee brand. I built custom templates, the product pages and the product filters."
   },
   {
     "id": "open-campus-id-2023-09-01",
@@ -108,16 +83,12 @@
     "title": "Open Campus ID",
     "github": "https://github.com/branch8/project-open-campus-labs",
     "external": "https://project-open-campus-id.pages.dev/",
-    "tech": [
-      "React.js",
-      "Styled Components",
-      "Cloudflare"
-    ],
+    "tech": ["React.js", "Styled Components", "Cloudflare"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "Learner identity platform built to support proof of education and reward-driven user journeys with a responsive React interface."
+    "description": "A learner ID that lets people prove what they’ve studied and earn rewards for it."
   },
   {
     "id": "okay-bears-nfts-2023-07-01",
@@ -125,15 +96,12 @@
     "title": "Okay Bears NFTs",
     "github": "https://github.com/HoanNguyenDinh/OKB-ETH",
     "external": "https://okay-bears-marketplace.pages.dev/",
-    "tech": [
-      "React.js",
-      "Styled Components"
-    ],
+    "tech": ["React.js", "Styled Components"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "NFT marketplace experience for the Okay Bears community, built with a strong focus on responsive layout, branded storytelling, and collectible browsing flows."
+    "description": "A marketplace for the Okay Bears collection, where holders browse the bears and read about them."
   },
   {
     "id": "evisu-official-online-store-2023-05-01",
@@ -141,16 +109,12 @@
     "title": "EVISU Official Online Store",
     "github": "https://github.com/branch8/project-shopify-evisu",
     "external": "https://evisu.com.hk/",
-    "tech": [
-      "Shopify",
-      "Node.js",
-      "jQuery"
-    ],
+    "tech": ["Shopify", "Node.js", "jQuery"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "Official EVISU e-commerce storefront focused on premium product presentation, responsive shopping flows, and custom frontend behavior for a polished retail experience."
+    "description": "The official online store for EVISU, the Japanese denim brand. It runs on Shopify, with a custom frontend and some Node.js for the integrations."
   },
   {
     "id": "mothercare-hk-2023-02-01",
@@ -158,15 +122,12 @@
     "title": "Mothercare HK",
     "github": "https://github.com/hopedevb8/mothercare-hk",
     "external": "https://www.mothercare.com.hk/",
-    "tech": [
-      "Shopify",
-      "jQuery"
-    ],
+    "tech": ["Shopify", "jQuery"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "",
     "android": "",
-    "description": "E-commerce experience for Mothercare Hong Kong, supporting product discovery, parenting-focused merchandising, and a clean shopping journey across devices."
+    "description": "Online store for Mothercare Hong Kong. Parents can find and buy things as easily on a phone as on a desktop."
   },
   {
     "id": "homeandhome-2022-02-01",
@@ -174,13 +135,11 @@
     "title": "HomeandHome",
     "github": "",
     "external": "https://apps.apple.com/vn/app/hhome/id1606280635?platform=iphone",
-    "tech": [
-      "React Native"
-    ],
+    "tech": ["React Native"],
     "company": "Branch 8",
     "showInProjects": true,
     "ios": "https://apps.apple.com/vn/app/hhome/id1606280635?platform=iphone",
     "android": "",
-    "description": "React Native mobile app for project information, sales documents, and policy updates, built to make daily internal workflows easier to access on mobile."
+    "description": "A React Native app that keeps project information, sales documents and policy updates on staff phones."
   }
 ]

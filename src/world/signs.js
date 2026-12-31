@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const ATLAS_W = 2048;
+const ATLAS_W = 4096;
 const PX = 84; // atlas pixels per world unit
 
 export const DISPLAY = '"Bungee", sans-serif';
@@ -14,9 +14,23 @@ const fit = (ctx, text, family, weight, size, maxWidth) => {
   } while (ctx.measureText(text).width > maxWidth && s > 8);
 };
 
+/** Breaks a long name at the space nearest its middle. */
+const halves = text => {
+  const spaces = [...text].map((c, i) => (c === ' ' ? i : -1)).filter(i => i > 0);
+  if (!spaces.length) {
+    return null;
+  }
+  const at = spaces.reduce((a, b) =>
+    Math.abs(b - text.length / 2) < Math.abs(a - text.length / 2) ? b : a,
+  );
+  return [text.slice(0, at), text.slice(at + 1)];
+};
+
 /** All lettering in the world lives on one texture, drawn once the fonts are in. */
 export class SignAtlas {
-  constructor() {
+  /** `sharp` is how many times the usual detail the lettering gets. */
+  constructor(sharp = 1) {
+    this.sharp = sharp;
     this.items = [];
   }
 
@@ -32,6 +46,7 @@ export class SignAtlas {
         Promise.all([
           document.fonts.load(`40px ${DISPLAY}`, letters),
           document.fonts.load(`600 40px ${TEXT}`, letters),
+          document.fonts.load(`700 40px ${TEXT}`, '0123456789'),
         ]).catch(() => {}),
         new Promise(resolve => setTimeout(resolve, 2500)),
       ]);
@@ -43,7 +58,7 @@ export class SignAtlas {
     [...this.items]
       .sort((a, b) => b.h * (b.res || 1) - a.h * (a.res || 1))
       .forEach(item => {
-        const px = PX * (item.res || 1);
+        const px = PX * (item.res || 1) * this.sharp;
         item.pw = Math.ceil(item.w * px);
         item.ph = Math.ceil(item.h * px);
         if (x + item.pw + 4 > ATLAS_W) {
@@ -71,11 +86,17 @@ export class SignAtlas {
       emissiveMap: texture,
       emissive: 0xffffff,
       alphaTest: 0.5,
+      alphaToCoverage: true,
     });
     material.onBeforeCompile = shader => {
       shader.uniforms.uNight = shared.night;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <common>', '#include <common>\nuniform float uNight;\n#undef OPAQUE')
+        // Letters cut out of nothing keep a soft edge
+        .replace(
+          '#include <alphatest_fragment>',
+          'diffuseColor.a = clamp((diffuseColor.a - 0.5) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.02) discard;',
+        )
         .replace(
           '#include <emissivemap_fragment>',
           'totalEmissiveRadiance = diffuseColor.rgb * uNight * 0.75;',
@@ -134,24 +155,54 @@ export class SignAtlas {
       ctx.lineWidth = ph * 0.05;
       ctx.strokeRect(ph * 0.07, ph * 0.07, pw - ph * 0.14, ph - ph * 0.14);
     }
+    // A house number: a small blue plate at the left end of the board
+    const plate = item.number ? ph * 0.98 : 0;
+    if (plate) {
+      const [side, gap] = [ph * 0.6, ph * 0.2];
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(gap, gap, side * 1.12, side);
+      ctx.fillStyle = '#17509e';
+      ctx.fillRect(gap + ph * 0.035, gap + ph * 0.035, side * 1.12 - ph * 0.07, side - ph * 0.07);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      fit(ctx, item.number, TEXT, 700, side * 0.68, side * 0.9);
+      const digits = ctx.measureText('0').actualBoundingBoxAscent;
+      ctx.fillText(item.number, gap + side * 0.56, gap + (side + digits) / 2);
+    }
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     if (item.draw) {
       item.draw(ctx, pw, ph, fit);
     } else {
-      const pad = pw * 0.9;
-      const big = ph * (sub ? 0.44 : 0.52);
+      const pad = plate ? pw - plate - ph * 0.3 : pw * 0.9;
+      const middle = plate ? plate + pad / 2 : pw / 2;
+      // Accents need room between the letters and a painted frame
+      const accents = sub && border && text !== text.normalize('NFD');
+      const big = ph * (accents ? 0.35 : sub ? 0.44 : 0.52);
       fit(ctx, text, DISPLAY, 400, big, pad);
       // Measured on a plain capital, so Vietnamese accents don't push the line down
       const m = ctx.measureText('H');
       const capH = m.actualBoundingBoxAscent;
-      const base = sub ? ph * 0.2 + big * 0.36 + capH / 2 + ph * 0.02 : (ph + capH) / 2;
-      ctx.fillText(text, pw / 2, base);
+      const base = accents
+        ? ph * 0.61
+        : sub
+        ? ph * 0.2 + big * 0.36 + capH / 2 + ph * 0.02
+        : (ph + capH) / 2;
+      const lines = plate && text.length > 19 ? halves(text) : null;
+      if (lines) {
+        const longest = lines[0].length > lines[1].length ? lines[0] : lines[1];
+        fit(ctx, longest, DISPLAY, 400, ph * 0.36, pad);
+        const cap = ctx.measureText('H').actualBoundingBoxAscent;
+        ctx.fillText(lines[0], middle, ph * 0.46);
+        ctx.fillText(lines[1], middle, ph * 0.46 + cap + ph * 0.13);
+      } else {
+        ctx.fillText(text, middle, base);
+      }
       if (sub) {
         ctx.fillStyle = item.subFg || fg;
-        fit(ctx, sub, TEXT, 600, ph * 0.2, pad);
-        ctx.fillText(sub, pw / 2, ph * 0.83);
+        fit(ctx, sub, TEXT, 600, ph * (accents ? 0.17 : 0.2), pad);
+        ctx.fillText(sub, pw / 2, ph * (accents ? 0.85 : 0.83));
       }
     }
     ctx.restore();

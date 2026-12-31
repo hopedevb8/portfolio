@@ -1,23 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'gatsby';
+import landmarks from '../../data/landmarks.json';
+import Facts from '../profile/Facts';
+import { hostOf } from '../profile/data';
 import { Sheet } from './styles';
+import { Cross } from './icons';
 
 const Project = ({ project }) => (
   <>
-    <h2>{project.title}</h2>
-    {project.image && <img src={project.image} alt={`${project.title} on screen`} />}
+    {project.image && (
+      <img src={project.image} alt={`Home page of ${project.title}`} width="1600" height="1000" />
+    )}
     <p>{project.description}</p>
-    <h3>Built with</h3>
-    <ul className="tags">
-      {(project.tech || []).map(tech => (
-        <li key={tech}>{tech}</li>
-      ))}
-    </ul>
+    <Facts project={project} link={false} />
     {project.url && (
       <div className="actions">
         <a className="main" href={project.url} target="_blank" rel="noopener noreferrer">
-          Visit the site
+          Open {hostOf(project.url)}
         </a>
       </div>
     )}
@@ -27,26 +27,75 @@ Project.propTypes = { project: PropTypes.object.isRequired };
 
 const Job = ({ job }) => (
   <>
-    <h2>{job.company}</h2>
-    <p>
-      <strong>{job.title}</strong>, {job.location}. {job.range}
-    </p>
-    <h3>What I did</h3>
+    <dl className="facts first">
+      <dt>Company</dt>
+      <dd>
+        {job.url ? (
+          <a href={job.url} target="_blank" rel="noopener noreferrer">
+            {job.company}
+          </a>
+        ) : (
+          job.company
+        )}
+      </dd>
+      <dt>Dates</dt>
+      <dd>{job.range}</dd>
+      <dt>Place</dt>
+      <dd>{job.location}</dd>
+    </dl>
     <ul className="points">
       {(job.highlights || []).map(point => (
         <li key={point}>{point}</li>
       ))}
     </ul>
-    {job.url && (
-      <div className="actions">
-        <a className="other" href={job.url} target="_blank" rel="noopener noreferrer">
-          {job.company} website
-        </a>
-      </div>
-    )}
   </>
 );
 Job.propTypes = { job: PropTypes.object.isRequired };
+
+const Landmark = ({ sight }) => (
+  <>
+    <dl className="facts first">
+      <dt>Name</dt>
+      <dd lang="vi">{sight.name}</dd>
+      <dt>Place</dt>
+      <dd>{sight.place}</dd>
+      {sight.since && (
+        <>
+          <dt>Date</dt>
+          <dd>{sight.since}</dd>
+        </>
+      )}
+    </dl>
+    <p>{sight.text}</p>
+  </>
+);
+Landmark.propTypes = { sight: PropTypes.object.isRequired };
+
+const About = ({ portfolio }) => (
+  <>
+    {(portfolio.about?.paragraphs || []).map(text => (
+      <p key={text}>{text}</p>
+    ))}
+    <div className="actions">
+      <Link className="main" to="/cv/">
+        Read my CV
+      </Link>
+    </div>
+  </>
+);
+About.propTypes = { portfolio: PropTypes.object.isRequired };
+
+const Skills = ({ skills }) => (
+  <>
+    <p>One boat for each tool I use at work.</p>
+    <ul className="rows two">
+      {skills.map(skill => (
+        <li key={skill}>{skill}</li>
+      ))}
+    </ul>
+  </>
+);
+Skills.propTypes = { skills: PropTypes.arrayOf(PropTypes.string).isRequired };
 
 const Contact = ({ portfolio }) => {
   const [copied, setCopied] = useState(false);
@@ -62,40 +111,32 @@ const Contact = ({ portfolio }) => {
   };
   return (
     <>
-      <h2>{portfolio.contact?.title}</h2>
       <p>{portfolio.contact?.description}</p>
       <p className="address">{email}</p>
       <div className="actions">
         <a className="main" href={`mailto:${email}`}>
-          Email me
+          Write an email
         </a>
         <button className="other" type="button" onClick={copy}>
           <span aria-live="polite">{copied ? 'Copied' : 'Copy address'}</span>
         </button>
-        <Link className="other" to="/profile/#contact">
-          Use the form
-        </Link>
       </div>
-      <h3>Elsewhere</h3>
-      <div className="actions" style={{ marginTop: 0 }}>
+      <ul className="rows links">
+        <li>
+          <Link to="/profile/#contact">Contact form</Link>
+        </li>
         {socialMedia.map(({ name, url }) => (
-          <a key={name} className="other" href={url} target="_blank" rel="noopener noreferrer">
-            {name === 'Linkedin' ? 'LinkedIn' : name}
-          </a>
+          <li key={name}>
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              {name === 'Linkedin' ? 'LinkedIn' : name}
+            </a>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 };
 Contact.propTypes = { portfolio: PropTypes.object.isRequired };
-
-const LABELS = {
-  project: 'Delivered',
-  job: 'Milestone',
-  about: 'Coffee stop',
-  skills: 'Floating market',
-  contact: 'Post office',
-};
 
 const Panel = ({ place, data, portfolio, onClose }) => {
   const ref = useRef(null);
@@ -104,42 +145,35 @@ const Panel = ({ place, data, portfolio, onClose }) => {
     ref.current.scrollTop = 0;
   }, [place.id]);
 
+  const project = place.type === 'project' && data.projects[place.index];
+  const sight = place.type === 'landmark' && landmarks[place.id];
+  const job = place.type === 'job' && data.jobs[place.index];
+  // The plate at the top: a house number for projects, a kilometre stone for jobs
+  const [mark, title] = (project && [place.index + 1, project.title]) ||
+    (job && [job.start, job.title]) ||
+    (sight && [null, place.title]) ||
+    { about: [null, 'About me'], skills: [null, 'What I work with'] }[place.type] || [
+      null,
+      portfolio.contact?.title,
+    ];
+
   return (
-    <Sheet ref={ref} tabIndex={-1} role="dialog" aria-label={place.title}>
-      <div className="top">
-        <span>{LABELS[place.type]}</span>
-        <button className="close" type="button" onClick={onClose}>
-          Close
+    <Sheet ref={ref} tabIndex={-1} role="dialog" aria-labelledby="panel-title">
+      <div className={job ? 'top stone' : 'top'}>
+        {mark && <b aria-hidden="true">{mark}</b>}
+        <h2 id="panel-title">{title}</h2>
+        <button className="close" type="button" onClick={onClose} aria-label="Close">
+          <Cross />
         </button>
       </div>
-      {place.type === 'project' && <Project project={data.projects[place.index]} />}
-      {place.type === 'job' && <Job job={data.jobs[place.index]} />}
-      {place.type === 'about' && (
-        <>
-          <h2>About me</h2>
-          {(portfolio.about?.paragraphs || []).map(text => (
-            <p key={text}>{text}</p>
-          ))}
-          <div className="actions">
-            <Link className="main" to="/cv/">
-              View my CV
-            </Link>
-          </div>
-        </>
-      )}
-      {place.type === 'skills' && (
-        <>
-          <h2>{portfolio.about?.skillsIntro}</h2>
-          <p>Each boat sells one of the tools I use at work.</p>
-          <h3>On sale today</h3>
-          <ul className="tags">
-            {data.skills.map(skill => (
-              <li key={skill}>{skill}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {place.type === 'contact' && <Contact portfolio={portfolio} />}
+      <div className="body">
+        {project && <Project project={project} />}
+        {job && <Job job={job} />}
+        {sight && <Landmark sight={sight} />}
+        {place.type === 'about' && <About portfolio={portfolio} />}
+        {place.type === 'skills' && <Skills skills={data.skills} />}
+        {place.type === 'contact' && <Contact portfolio={portfolio} />}
+      </div>
     </Sheet>
   );
 };

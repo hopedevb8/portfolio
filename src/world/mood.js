@@ -123,8 +123,18 @@ export const createMood = (scene, water, shared, shadowSize) => {
       }
     });
 
+  let step = 2;
   return {
     now,
+    /** Shadows reach as far as a camera this many times further back can see. */
+    spread(k) {
+      const reach = 40 * Math.min(1.5, k);
+      Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach });
+      Object.assign(cam, { near: 1 - (reach - 40) * 1.6, far: 150 + (reach - 40) * 1.6 });
+      cam.updateProjectionMatrix();
+      sun.shadow.normalBias = (0.06 * reach) / 40;
+      step = k > 1.2 ? 4 : 2;
+    },
     set(name, instant) {
       target = sets[name];
       if (instant) {
@@ -156,7 +166,7 @@ export const createMood = (scene, water, shared, shadowSize) => {
       offset.set(now.x, now.y, now.z);
       shared.sunDir.value.copy(offset).normalize();
       // Move in whole steps so shadow edges don't crawl while riding
-      const snap = v => Math.round(v / 2) * 2;
+      const snap = v => Math.round(v / step) * step;
       sun.target.position.set(snap(focus.x), snap(focus.y), snap(focus.z));
       sun.position.copy(sun.target.position).addScaledVector(offset, 1.35);
     },

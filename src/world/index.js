@@ -8,7 +8,11 @@ import {
   DRAGON,
   FAIR,
   RAIL_Z,
+  COVERED,
+  GOLDEN,
+  LONG_BIEN,
   START,
+  VIEWS,
   WATER_Y,
   WORLD_D,
   WORLD_W,
@@ -25,10 +29,14 @@ import { createLife } from './life';
 import { createMood, skyInVietnam } from './mood';
 import { createProps } from './props';
 import { createMachines } from './regions';
+import { ALL, reveal, teachReveal } from './reveal';
 import { SignAtlas } from './signs';
 import { createGrass, createTerrain, createWater } from './terrain';
 import { createTown } from './town';
-import { clamp, damp, lerp } from './util';
+import { clamp, damp, lerp, smoothstep } from './util';
+
+// The round patch of paving the bike waits on, which is all there is to see at first
+const PATCH = 5.7;
 
 // Places whose prompt does something in the world instead of opening a panel
 const THINGS_TO_DO = ['bell', 'lantern', 'bowling', 'race'];
@@ -60,6 +68,8 @@ export const createWorld = async ({
   reduced,
   on,
 }) => {
+  teachReveal();
+  reveal.z = 0;
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: small,
@@ -92,7 +102,7 @@ export const createWorld = async ({
   scene.add(grass);
 
   const materials = createMaterials(shared);
-  const signs = new SignAtlas();
+  const signs = new SignAtlas(small ? 1 : 1.4);
   const town = createTown(scene, materials, signs, shared, terrain, data, small);
   const [fixedSigns, letters] = await Promise.all([
     signs.build(shared),
@@ -105,7 +115,7 @@ export const createWorld = async ({
     scene.add(mesh);
   });
 
-  const mood = createMood(scene, water, shared, small ? 1024 : 2048);
+  const mood = createMood(scene, water, shared, small ? 2048 : 4096);
   let sky = skyInVietnam();
   mood.set(sky, true);
   const audio = createAudio();
@@ -191,7 +201,19 @@ export const createWorld = async ({
       }
     }
   };
+  // The fence round the mausoleum: it warns, and warns again only if you stay against it
+  let warned = 0;
+  bike.events.ward = (x, z, power) => {
+    if (warned > 0 && !(power > 3 && warned < 0.9)) {
+      return;
+    }
+    warned = 1.5;
+    town.ward(x, bike.state.pos.y + 0.8, z, power);
+    audio.ward();
+    on.ward();
+  };
   const updateQuiver = dt => {
+    warned -= dt;
     if (quiver) {
       quiver.t += dt;
       const now = Math.exp(-quiver.t * 2.4) * Math.sin(quiver.t * 15);
@@ -226,6 +248,7 @@ export const createWorld = async ({
   let stick = null;
   let boostButton = false;
   let playing = false;
+  let sound = true;
   let sinking = 0;
   let place = null;
   let shots = [];
@@ -238,7 +261,20 @@ export const createWorld = async ({
 
   // Camera
   const focus = new THREE.Vector3(START.x, 0, START.z);
-  const look = { az: 0.42, zoom: 1, intro: reduced ? 1 : 0, shift: 0, wantShift: 0 };
+  const sight = new THREE.Vector3();
+  // `away`, `pull` and `tilt` are how the camera makes room for a sight nearby
+  const look = {
+    az: 0.42,
+    zoom: 1,
+    wide: 1, // how much further back than usual the rider has asked to be
+    wantWide: 1,
+    intro: reduced ? 1 : 0,
+    shift: 0,
+    wantShift: 0,
+    away: 1,
+    pull: 0,
+    tilt: 0.76,
+  };
   let width = 1;
   let height = 1;
 
@@ -250,6 +286,18 @@ export const createWorld = async ({
     trail = 0;
   };
   put(START.x, START.z, START.h);
+
+  /** The first move: the rest of the world opens up around the bike. */
+  const begin = () => {
+    if (playing) {
+      return;
+    }
+    playing = true;
+    if (sound) {
+      audio.start();
+    }
+    on.begin();
+  };
 
   const interact = () => {
     if (!playing || !place) {
@@ -304,8 +352,13 @@ export const createWorld = async ({
     }
     const down = event.type === 'keydown';
     const key = KEYS[event.code];
+    const shortcut = event.metaKey || event.ctrlKey || event.altKey;
+    audio.wake();
     if (key) {
-      held[key] = down;
+      held[key] = down && !shortcut;
+      if (down && !shortcut && ['up', 'down', 'left', 'right'].includes(key)) {
+        begin();
+      }
       if (playing && !event.target.closest?.('button, a')) {
         event.preventDefault();
       } else if (playing && event.code !== 'Space') {
@@ -313,7 +366,7 @@ export const createWorld = async ({
       }
       return;
     }
-    if (!down || event.repeat || !playing || event.metaKey || event.ctrlKey) {
+    if (!down || event.repeat || !playing || shortcut) {
       return;
     }
     if (event.code === 'KeyE' || (event.code === 'Enter' && !event.target.closest?.('button, a'))) {
@@ -332,6 +385,7 @@ export const createWorld = async ({
   let drag = null;
   const onDown = event => {
     drag = { x: event.clientX, az: look.az };
+    begin();
   };
   const onMove = event => {
     if (drag && playing) {
@@ -340,6 +394,7 @@ export const createWorld = async ({
   };
   const onUp = () => {
     drag = null;
+    audio.wake();
   };
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onKey);
@@ -350,7 +405,13 @@ export const createWorld = async ({
   window.addEventListener('pointerup', onUp);
 
   let lens = small ? null : createLens(renderer);
-  let ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+  // As sharp as the screen, up to a point: on a very large one nobody sees the difference
+  const MOST = small ? 1.6e6 : 4.4e6;
+  let ratio = Math.min(
+    window.devicePixelRatio || 1,
+    2,
+    Math.max(1, Math.sqrt(MOST / (canvas.clientWidth * canvas.clientHeight || 1))),
+  );
   const resize = () => {
     width = canvas.clientWidth || 1;
     height = canvas.clientHeight || 1;
@@ -371,6 +432,25 @@ export const createWorld = async ({
   let distance = 40;
   const moveCamera = dt => {
     const { pos, vel, speed } = bike.state;
+    // Closest sight, and how much of a say it has in where we look
+    let view = null;
+    let pull = 0;
+    VIEWS.forEach(v => {
+      const w = 1 - smoothstep(v.reach * 0.55, v.reach, Math.hypot(pos.x - v.x, pos.z - v.z));
+      if (w > pull) {
+        pull = w;
+        view = v;
+      }
+    });
+    const room = camera.aspect < 1 ? 0.45 : 1;
+    look.away = damp(look.away, view ? 1 + (view.zoom - 1) * pull * room : 1, 2, dt);
+    look.tilt = damp(look.tilt, view ? lerp(0.76, view.tilt, pull) : 0.76, 2, dt);
+    look.pull = damp(look.pull, pull * 0.5, 2, dt);
+    if (view) {
+      const rate = look.pull < 0.02 ? 1e3 : 2; // nobody is looking there yet
+      sight.set(...view.to.map((n, i) => damp(sight.getComponent(i), n, rate, dt)));
+    }
+    look.wide = damp(look.wide, look.wantWide, 3.2, dt);
     const k = playing ? 5 : 30;
     focus.x = damp(focus.x, pos.x + vel.x * 0.32, k, dt);
     focus.z = damp(focus.z, pos.z + vel.z * 0.32, k, dt);
@@ -380,12 +460,14 @@ export const createWorld = async ({
     }
     const t = look.intro * look.intro * (3 - 2 * look.intro);
     const tall = clamp(1.25 / camera.aspect, 1, 1.75);
+    // Far enough back there is no need to make room for a sight
+    const wide = Math.max(look.wide, 1 + (look.wide - 1) * 0.6 + (look.away - 1));
     distance = lerp(
-      15 * clamp(1.5 / camera.aspect, 1, 2.1),
-      (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * tall,
+      27 * clamp(1.5 / camera.aspect, 1, 1.75),
+      Math.min(150, (37 + clamp(Math.abs(speed) / 23) * 6) * look.zoom * wide * tall),
       t,
     );
-    const elevation = lerp(0.3, 0.76, t);
+    const elevation = lerp(0.5, look.tilt + (look.wide - 1) * 0.05, t);
     const az = lerp(look.az + 0.75, look.az, t);
     look.shift = damp(look.shift, look.wantShift, 5, dt);
     eye
@@ -396,14 +478,11 @@ export const createWorld = async ({
       )
       .multiplyScalar(distance);
     aimAt.set(focus.x, focus.y + lerp(1.5, 0.6, t), focus.z - 3.4 * t);
+    aimAt.lerp(sight, look.pull * t);
     camera.position.copy(aimAt).add(eye);
     camera.lookAt(aimAt);
-    const side = lerp(small || camera.aspect < 1 ? 0 : -0.2, look.shift, t);
-    const lift = lerp(
-      camera.aspect < 1 ? 0.2 : 0,
-      camera.aspect < 1 ? Math.abs(look.shift) * 1.1 : 0,
-      t,
-    );
+    const side = lerp(camera.aspect < 1 ? 0 : -0.17, look.shift, t);
+    const lift = lerp(0, camera.aspect < 1 ? Math.abs(look.shift) * 1.1 : 0, t);
     camera.setViewOffset(width, height, side * width, lift * height, width, height);
     shared.cameraRight.value.set(Math.cos(az), -Math.sin(az));
     shared.focus.value.set(focus.x - Math.sin(az) * 5, focus.z - Math.cos(az) * 5);
@@ -472,6 +551,26 @@ export const createWorld = async ({
     });
   };
 
+  // The patch pops up, waits, then grows until nothing is hidden
+  let popped = reduced ? 1 : 0;
+  let opened = 0;
+  const updateReveal = dt => {
+    const { pos } = bike.state;
+    if (playing) {
+      opened = reduced ? 1 : Math.min(1, opened + dt / 2.7);
+      reveal.x = pos.x;
+      reveal.y = pos.z;
+      reveal.z = opened === 1 ? ALL : PATCH + 190 * opened * opened * opened;
+      reveal.w = 0.09 + opened * 0.5;
+    } else {
+      popped = Math.min(1, popped + dt / 1.1);
+      const back = popped - 1;
+      reveal.x = START.x;
+      reveal.y = START.z;
+      reveal.z = PATCH * (1 + 2.7 * back * back * back + 1.7 * back * back);
+    }
+  };
+
   const input = { throttle: 0, steer: 0, boost: false, brake: false, aim: null };
   const step = dt => {
     shared.time.value += dt;
@@ -512,6 +611,7 @@ export const createWorld = async ({
       }
     }
     shared.bike.value.copy(s.pos);
+    updateReveal(dt);
 
     const fast = Math.abs(s.speed);
     if (s.grounded && sinking <= 0 && fast > 5 && Math.random() < fast / 42) {
@@ -530,7 +630,7 @@ export const createWorld = async ({
     props.update(dt, bike);
     updateQuiver(dt);
     const time = shared.time.value;
-    town.update(time);
+    town.update(time, dt);
     machines.update(time, dt);
     life.update(dt, bike, focus);
     life.traffic.forEach((r, i) => {
@@ -595,6 +695,7 @@ export const createWorld = async ({
     ratio = Math.min(ratio, value);
   };
   const savings = [
+    sharpness(1.6),
     sharpness(1.25),
     () => {
       grass.geometry.instanceCount = Math.round(grass.geometry.instanceCount * 0.55);
@@ -653,13 +754,8 @@ export const createWorld = async ({
     places: town.places,
     sky: () => sky,
     treats: TREAT_COUNT,
-    start(sound) {
-      playing = true;
-      if (sound) {
-        audio.start();
-      }
-    },
     setSound(value) {
+      sound = value;
       audio.start();
       audio.mute(!value);
     },
@@ -669,9 +765,18 @@ export const createWorld = async ({
     },
     setStick(value) {
       stick = value;
+      if (value) {
+        begin();
+      }
     },
     setBoost(value) {
       boostButton = value;
+    },
+    /** How far back the camera stays: 1 is the usual distance. */
+    setView(value) {
+      look.wantWide = value;
+      grass.userData.spread(value);
+      mood.spread(value);
     },
     /** Slides the view aside so an open panel doesn't cover the bike. */
     setPanel(open) {
@@ -684,6 +789,7 @@ export const createWorld = async ({
     horn: () => audio.horn(),
     respawn,
     goTo(id) {
+      begin();
       const p = town.places.find(item => item.id === id);
       if (p) {
         const at = p.spawn || p;
@@ -701,6 +807,8 @@ export const createWorld = async ({
       v: toV(bike.state.pos.z),
       h: bike.state.heading,
     }),
+    mapRatio: WORLD_D / WORLD_W,
+    spot: ({ x, z }) => ({ u: toU(x), v: toV(z) }),
     drawMap(target) {
       const W = 820;
       const H = Math.round((W * WORLD_D) / WORLD_W);
@@ -720,7 +828,10 @@ export const createWorld = async ({
           } else if (h < -0.15) {
             c = [240, 215, 160];
           } else if (r > 0.5) {
-            c = (z > 12 && Math.abs(x) < 95) || z < -54 ? [205, 124, 72] : [104, 116, 140];
+            c =
+              (z > 12 && z < 56 && Math.abs(x) < 95) || z < -54 || (z > 190 && x < -36)
+                ? [205, 124, 72]
+                : [104, 116, 140];
           } else if (g > 0.5) {
             c = [206, 204, 84];
           } else if (p > 0.5) {
@@ -745,9 +856,16 @@ export const createWorld = async ({
       ctx.fillRect(X(-108), Zed(-8.8), 34 * k, 5.6 * k);
       ctx.fillStyle = '#f5b921';
       ctx.fillRect(X(76), Zed(-9.5), 40 * k, 7 * k);
+      const span = b =>
+        ctx.fillRect(X(b.x - b.width / 2), Zed(b.z - b.half), b.width * k, b.half * 2 * k);
+      span(GOLDEN);
+      ctx.fillStyle = '#7d6a60';
+      span(LONG_BIEN);
+      ctx.fillStyle = '#a53c25';
+      ctx.fillRect(X(COVERED.x - COVERED.half), Zed(COVERED.z - 2.4), 11.2 * k, 4.8 * k);
       ctx.fillStyle = '#c9563a';
       town.colliders
-        .filter(c => c.hx > 2 && c.hz > 2)
+        .filter(c => c.hx > 2 && c.hz > 2 && !c.ward)
         .forEach(c => ctx.fillRect(X(c.x - c.hx), Zed(c.z - c.hz), c.hx * 2 * k, c.hz * 2 * k));
     },
     // Lets a test advance time without waiting for frames

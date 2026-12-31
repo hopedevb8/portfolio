@@ -1,22 +1,24 @@
 import { createGlobalStyle, css } from 'styled-components';
 
 export const DISPLAY = `'Bungee', 'Arial Black', sans-serif`;
+const TEXT = `'Be Vietnam Pro', system-ui, sans-serif`;
 
 const ProfileStyle = createGlobalStyle`
   :root {
     --wall: #c9e6dc;
-    --wall-deep: #a9d3c5;
-    --paper: #fdf9ee;
+    --paper: #ffffff;
     --ink: #10192f;
-    --ink-soft: #3d4a63;
+    --ink-soft: #4a566e;
+    --rule: #d4dbe0;
+    --sign: #17509e; /* the blue of a Vietnamese street-name plate */
+    --sign-deep: #0f3b78;
     --yellow: #fbbc2a;
     --red: #cf3a24;
-    --mint: #5be2d4;
-    --leaf: #146052;
-    --kraft: #dba968;
     --road: #3a4560;
     --edge: clamp(20px, 5vw, 72px);
+    /* Painted lettering: the name, number plates and kilometre stones. Everything else is --text. */
     --display: ${DISPLAY};
+    --text: ${TEXT};
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -31,7 +33,7 @@ const ProfileStyle = createGlobalStyle`
     margin: 0;
     background: var(--ink); /* shows below the footer on short pages */
     color: var(--ink);
-    font: 400 1.0625rem/1.65 'Be Vietnam Pro', system-ui, sans-serif;
+    font: 400 1.0625rem/1.6 var(--text);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -41,8 +43,14 @@ const ProfileStyle = createGlobalStyle`
   a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
 
   h2 {
-    font: 400 clamp(1.9rem, 4.6vw, 3.4rem)/1.05 var(--display);
+    font: 700 clamp(1.8rem, 3.4vw, 2.6rem)/1.15 var(--text);
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  h3 {
+    font: 700 1.25rem/1.3 var(--text);
+    letter-spacing: -0.01em;
   }
 
   p { text-wrap: pretty; }
@@ -69,31 +77,73 @@ export const button = css`
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 0 22px;
-  border: 2px solid var(--ink);
+  padding: 0 20px;
+  border: 1.5px solid currentColor;
   border-radius: 6px;
   background: transparent;
   color: var(--ink);
-  font: 600 1rem/1 'Be Vietnam Pro', system-ui, sans-serif;
+  font: 600 1rem/1 var(--text);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.18s, color 0.18s;
+  transition: background-color 0.15s, color 0.15s;
 
   &:hover {
     background: var(--ink);
-    color: var(--paper);
+    border-color: var(--ink);
+    color: #fff;
   }
 `;
 
 export const solidButton = css`
   ${button};
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--sign);
+  background: var(--sign);
+  color: #fff;
 
   &:hover {
-    background: var(--red);
-    border-color: var(--red);
+    background: var(--sign-deep);
+    border-color: var(--sign-deep);
+  }
+`;
+
+/** An enamel street plate: blue, with a white line just inside the edge. */
+export const plate = css`
+  position: relative;
+  background: var(--sign);
+  color: #fff;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border: 1.5px solid #fff;
+    border-radius: 5px;
+    pointer-events: none;
+  }
+`;
+
+/** Label and value pairs, one per row. */
+export const factList = css`
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  font-size: 0.95rem;
+  line-height: 1.45;
+
+  dt,
+  dd {
+    padding: 9px 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  dt {
+    padding-right: 20px;
+    color: var(--ink-soft);
+  }
+
+  dd {
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
 `;
 

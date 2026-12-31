@@ -40,7 +40,7 @@ const Section = styled.section`
     display: grid;
     grid-template-rows: 62px 1fr;
     height: 136px;
-    border: 2px solid var(--ink);
+    border: 1.5px solid var(--ink);
     border-radius: 56px 56px 4px 4px;
     overflow: hidden;
     background: #fff;
@@ -65,29 +65,31 @@ const Section = styled.section`
   }
 
   h3 {
-    font: 400 clamp(1.3rem, 2.3vw, 1.75rem) / 1.12 var(--display);
+    font-size: clamp(1.35rem, 2vw, 1.65rem);
   }
 
   .when {
-    margin: 6px 0 14px;
+    margin: 4px 0 14px;
+  }
+
+  .when b,
+  .when a {
     font-weight: 600;
   }
 
-  .points li {
-    display: block;
-    position: relative;
-    max-width: 66ch;
-    padding: 0 0 8px 22px;
+  .points {
+    padding-left: 18px;
+    list-style: disc;
   }
 
-  .points li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.62em;
-    width: 9px;
-    height: 9px;
-    background: var(--leaf);
+  .points li {
+    display: list-item;
+    max-width: 66ch;
+    padding: 0 0 6px 2px;
+  }
+
+  .points li::marker {
+    color: var(--red);
   }
 
   @media (max-width: 640px) {
@@ -124,7 +126,7 @@ const Road = () => {
   return (
     <Section id="jobs">
       <div className="inner">
-        <h2>The road so far</h2>
+        <h2>Experience</h2>
         <ol>
           {jobs.map(({ id, title, company, range, location, url, start, highlights }) => (
             <li key={id || company}>
@@ -140,9 +142,9 @@ const Road = () => {
                       {company}
                     </a>
                   ) : (
-                    company
+                    <b>{company}</b>
                   )}
-                  , {location}. {range}
+                  , {[location, range].filter((part, i) => i || !title.includes(part)).join(', ')}
                 </p>
                 <ul className="points">
                   {(highlights || []).map(point => (

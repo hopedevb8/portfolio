@@ -52,7 +52,8 @@ const Page = styled.div`
     align-items: end;
     gap: 16px 40px;
     padding: 40px clamp(22px, 5vw, 52px) 34px;
-    background: var(--yellow);
+    background: var(--sign);
+    color: #fff;
   }
 
   h1 {
@@ -83,9 +84,10 @@ const Page = styled.div`
 
   h2 {
     margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--ink);
     font-size: 1.25rem;
-    line-height: 1.1;
-    color: var(--red);
+    line-height: 1.2;
   }
 
   .body p + p {
@@ -112,23 +114,12 @@ const Page = styled.div`
 
   h3 {
     font-size: 1.0625rem;
-    font-weight: 600;
     line-height: 1.4;
   }
 
-  .job li {
-    position: relative;
+  .job ul {
     padding-left: 16px;
-  }
-
-  .job li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.62em;
-    width: 6px;
-    height: 6px;
-    background: var(--leaf);
+    list-style: disc;
   }
 
   .projects {

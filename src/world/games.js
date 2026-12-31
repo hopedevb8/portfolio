@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { Builder } from './builder';
-import { CLIMB, STREET_A, groundHeight } from './layout';
+import {
+  BAY_ARCH,
+  BEN_THANH,
+  CAPE,
+  CLIMB,
+  COVERED,
+  GOLDEN,
+  LONG_BIEN,
+  MY_SON,
+  SOUTH_AVENUE,
+  STREET_A,
+  groundHeight,
+} from './layout';
 
 // Somewhere you'd only find by riding there
 const TREATS = [
@@ -28,6 +40,13 @@ const TREATS = [
   [146, -28],
   [-91, STREET_A],
   [-150, -14],
+  [LONG_BIEN.x, LONG_BIEN.z],
+  [BAY_ARCH.x, BAY_ARCH.z],
+  [GOLDEN.x, GOLDEN.z],
+  [COVERED.x, COVERED.z],
+  [MY_SON.x + 10, SOUTH_AVENUE],
+  [BEN_THANH.x - 12, SOUTH_AVENUE + 3.5],
+  [CAPE.x - 5, CAPE.z + 1],
 ];
 export const TREAT_COUNT = TREATS.length;
 

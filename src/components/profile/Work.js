@@ -1,8 +1,8 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import styled from 'styled-components';
-import { hostOf, useWork } from './data';
-import { wrap } from './styles';
+import Facts from './Facts';
+import { useWork } from './data';
+import { factList, wrap } from './styles';
 
 const Section = styled.section`
   background: var(--paper);
@@ -29,10 +29,10 @@ const Section = styled.section`
 
   .shot {
     display: block;
-    border: 2px solid var(--ink);
-    border-radius: 6px;
+    border-radius: 8px;
     overflow: hidden;
     background: var(--wall);
+    box-shadow: 0 0 0 1px var(--rule);
   }
 
   .shot img {
@@ -44,67 +44,54 @@ const Section = styled.section`
   }
 
   a.shot:hover img {
-    transform: scale(1.025);
+    transform: scale(1.02);
   }
 
   .shot + div {
     padding-top: 20px;
   }
 
-  h3 {
-    font: 400 clamp(1.3rem, 2.3vw, 1.75rem) / 1.12 var(--display);
+  .featured h3 {
+    font-size: clamp(1.35rem, 2vw, 1.65rem);
   }
 
   .about {
-    margin-top: 10px;
-    max-width: 58ch;
+    margin-top: 8px;
+    max-width: 60ch;
   }
 
-  .tech {
-    margin-top: 10px;
+  .facts {
+    ${factList};
+    margin-top: 16px;
+  }
+
+  .facts a:hover {
+    color: var(--sign);
+  }
+
+  .offline {
     color: var(--ink-soft);
-    font-size: 0.95rem;
-  }
-
-  .visit {
-    display: inline-block;
-    margin-top: 12px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-
-  .visit:hover {
-    color: var(--red);
-  }
-
-  .gone {
-    display: inline-block;
-    margin-top: 12px;
-    color: var(--ink-soft);
-    font-size: 0.95rem;
+    font-weight: 400;
   }
 
   .others {
-    margin-top: clamp(56px, 8vw, 96px);
-    border-top: 2px solid var(--ink);
-  }
-
-  .others article {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-    gap: 8px clamp(24px, 4vw, 56px);
-    padding: 26px 0;
-    border-bottom: 2px solid var(--ink);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(36px, 5vw, 56px) clamp(24px, 4vw, 56px);
+    margin-top: clamp(48px, 7vw, 80px);
+    padding-top: clamp(36px, 5vw, 56px);
+    border-top: 1px solid var(--rule);
   }
 
-  .others .where {
-    margin-top: 6px;
-    color: var(--ink-soft);
-    font-size: 0.95rem;
+  /* Facts line up along the bottom of each row */
+  .others article {
+    display: flex;
+    flex-direction: column;
   }
 
-  .others .about {
-    margin-top: 0;
+  .others .facts {
+    margin-top: auto;
+    padding-top: 16px;
   }
 
   article {
@@ -113,13 +100,13 @@ const Section = styled.section`
 
   article:target h3 {
     background: var(--yellow);
-    box-shadow: 0 0 0 8px var(--yellow);
+    box-shadow: 0 0 0 6px var(--yellow);
   }
 
   @media (max-width: 760px) {
     .featured,
     .featured article:first-child,
-    .others article {
+    .others {
       grid-template-columns: minmax(0, 1fr);
     }
 
@@ -129,58 +116,39 @@ const Section = styled.section`
   }
 `;
 
-const Visit = ({ url }) =>
-  url ? (
-    <a className="visit" href={url} target="_blank" rel="noopener noreferrer">
-      {hostOf(url)}
-    </a>
-  ) : (
-    <span className="gone">No longer online</span>
-  );
-
-Visit.propTypes = { url: PropTypes.string };
-Visit.defaultProps = { url: '' };
-
 const Work = () => {
   const { featured, others } = useWork();
   return (
     <Section id="projects">
       <div className="inner">
-        <h2>What I&rsquo;ve delivered</h2>
+        <h2>Projects</h2>
         <div className="featured">
-          {featured.map(({ key, title, description, tech, url, image }) => (
+          {featured.map(({ key, title, description, url, image, ...rest }) => (
             <article id={key} key={key}>
               {image &&
                 (url ? (
                   <a className="shot" href={url} target="_blank" rel="noopener noreferrer">
-                    <img src={image} alt={`${title} website`} loading="lazy" />
+                    <img src={image} alt={`Home page of ${title}`} loading="lazy" />
                   </a>
                 ) : (
                   <div className="shot">
-                    <img src={image} alt={`${title} website`} loading="lazy" />
+                    <img src={image} alt={`Home page of ${title}`} loading="lazy" />
                   </div>
                 ))}
               <div>
                 <h3>{title}</h3>
                 <p className="about">{description}</p>
-                <p className="tech">{(tech || []).join(', ')}</p>
-                <Visit url={url} />
+                <Facts project={{ url, ...rest }} />
               </div>
             </article>
           ))}
         </div>
         <div className="others">
-          {others.map(({ key, title, description, tech, url, company, year }) => (
-            <article id={key} key={key}>
-              <div>
-                <h3>{title}</h3>
-                <p className="where">{[company, year].filter(Boolean).join(', ')}</p>
-              </div>
-              <div>
-                <p className="about">{description}</p>
-                <p className="tech">{(tech || []).join(', ')}</p>
-                <Visit url={url} />
-              </div>
+          {others.map(project => (
+            <article id={project.key} key={project.key}>
+              <h3>{project.title}</h3>
+              <p className="about">{project.description}</p>
+              <Facts project={project} />
             </article>
           ))}
         </div>

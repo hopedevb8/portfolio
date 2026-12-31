@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {
+  SURFACES,
+  SURFACE_COLOR,
+  SURFACE_FRAG,
+  SURFACE_NORMAL,
+  SURFACE_VERT,
+  SURFACE_VERT_MAIN,
+  layOut,
+} from './surfaces';
 import { GLSL_NOISE } from './util';
 
 const color = new THREE.Color();
@@ -17,6 +26,17 @@ export class Builder {
   constructor() {
     this.parts = { solid: [], glow: [], leaf: [] };
     this.stack = [new THREE.Matrix4()];
+    this.skin = {};
+    this.count = 0;
+  }
+
+  /** While `fn` runs, a part painted in one of these colours is made of what the map says. */
+  wear(map, fn) {
+    const was = this.skin;
+    this.skin = { ...was, ...map };
+    fn(this);
+    this.skin = was;
+    return this;
   }
 
   /** Runs `fn` with everything it adds placed relative to x, y, z. */
@@ -61,10 +81,17 @@ export class Builder {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     quat.setFromEuler(euler.set(o.rx || 0, o.ry || 0, o.rz || 0));
     const s = o.s || 1;
-    scl.set(...(Array.isArray(s) ? s : [s, s, s]));
+    const sizes = Array.isArray(s) ? s : [s, s, s];
+    scl.set(...sizes);
+    const kind = o.kind || (o.glow ? 'glow' : 'solid');
+    if (kind === 'solid') {
+      this.count += 1;
+      const surface = SURFACES[o.surf || this.skin[hex]] || 0;
+      g.setAttribute('aSurf', layOut(g, surface, o, sizes, (this.count * 37) % 251));
+    }
     const m = new THREE.Matrix4().compose(vec.set(x, y, z), quat, scl);
     g = g.applyMatrix4(this.top.clone().multiply(m));
-    this.parts[o.kind || (o.glow ? 'glow' : 'solid')].push(g);
+    this.parts[kind].push(g);
     return this;
   }
 
@@ -79,7 +106,8 @@ export class Builder {
     return this.add(g, hex, x, y + h / 2, z, o);
   }
 
-  cyl(hex, rTop, rBottom, h, x = 0, y = 0, z = 0, o = {}) {
+  cyl(hex, rTop, rBottom, h, x = 0, y = 0, z = 0, options = {}) {
+    const o = { wrap: Math.max(rTop, rBottom), ...options };
     const g = new THREE.CylinderGeometry(rTop, rBottom, h, o.seg || 14, 1, !!o.open);
     if (o.rx || o.rz) {
       return this.add(g, hex, x, y, z, o);
@@ -110,7 +138,11 @@ export class Builder {
       0,
       0,
       0,
-      { ao: 1, ...o },
+      {
+        ao: 1,
+        along: points[points.length - 1].map((n, i) => n - points[0][i]),
+        ...o,
+      },
     );
   }
 
@@ -201,27 +233,43 @@ export const createMaterials = shared => {
   solid.onBeforeCompile = shader => {
     shakes(shader, shared);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRaw;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRaw = position;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRaw; ${SURFACE_VERT}`)
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\nvRaw = position; ${SURFACE_VERT_MAIN}`,
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRaw;\n${GLSL_NOISE}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vRaw;\n${GLSL_NOISE}\n${SURFACE_FRAG}`,
+      )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 float stain = vnoise(vec2(vRaw.x + vRaw.z, vRaw.y * 0.45) * 1.6);
 float grain = vnoise(vec2(vRaw.x - vRaw.z, vRaw.y) * 9.0);
-diffuseColor.rgb *= 0.88 + stain * 0.16 + grain * 0.07;`,
-      );
+diffuseColor.rgb *= 0.88 + stain * 0.16 + grain * 0.07;
+${SURFACE_COLOR}`,
+      )
+      .replace('#include <normal_fragment_maps>', SURFACE_NORMAL);
   };
   const glow = new THREE.MeshLambertMaterial({ vertexColors: true });
   glow.onBeforeCompile = shader => {
     shakes(shader, shared);
     shader.uniforms.uNight = shared.night;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec3 vPane;')
       .replace(
         '#include <color_fragment>',
-        'diffuseColor.rgb = mix(mix(vec3(0.05, 0.13, 0.17), vColor, 0.45), vColor, uNight);',
+        // By day a window mirrors the sky in slanting bands; by night the lamp behind it shows
+        `float band = fract((vPane.x - vPane.z * 0.6 + vPane.y * 0.8) * 0.42);
+float shine = smoothstep(0.42, 0.45, band) * (1.0 - smoothstep(0.62, 0.65, band));
+shine += smoothstep(0.7, 0.72, band) * (1.0 - smoothstep(0.76, 0.78, band)) * 0.7;
+vec3 pane = mix(vec3(0.05, 0.13, 0.17), vColor, 0.45) * (1.0 + shine * 0.3) + vec3(0.03, 0.06, 0.07) * shine;
+diffuseColor.rgb = mix(pane, vColor, uNight);`,
       )
       .replace(
         '#include <emissivemap_fragment>',

@@ -42,6 +42,7 @@ void main(){
     vec3 v = at(vUv + vec2(cos(a), sin(a)) * r * uScale / -p.z) - p;
     sum += max(0.0, dot(v, n) - 0.04) / (dot(v, v) + 0.12);
   }
+  sum *= 1.0 - smoothstep(70.0, 120.0, -p.z); // haze hides corners far away
   gl_FragColor = vec4(vec3(clamp(1.0 - sum / 12.0 * 1.25, 0.0, 1.0)), 1.0);
 }`,
   );
@@ -61,12 +62,13 @@ void main(){ vec3 s = vec3(0.0); float w = 0.0; for (int i = -7; i <= 7; i++) { 
       tCorner: { value: corner.texture },
       tGlow: { value: glowA.texture },
       uTexel: { value: new THREE.Vector2() },
+      uPixel: { value: new THREE.Vector2() },
       uTint: { value: new THREE.Color('#fff') },
     },
-    `varying vec2 vUv; uniform sampler2D tScene, tCorner, tGlow; uniform vec2 uTexel; uniform vec3 uTint;
+    `varying vec2 vUv; uniform sampler2D tScene, tCorner, tGlow; uniform vec2 uTexel, uPixel; uniform vec3 uTint;
 void main(){
-  float band = smoothstep(0.3, 0.68, abs(vUv.y - 0.46));
-  float radius = band * 5.5;
+  float band = smoothstep(0.36, 0.72, abs(vUv.y - 0.46));
+  float radius = band * 2.6;
   vec3 col = texture2D(tScene, vUv).rgb;
   if (radius > 0.4) {
     for (int i = 1; i < 16; i++) {
@@ -74,6 +76,15 @@ void main(){
       col += texture2D(tScene, vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 16.0) * radius * uTexel).rgb;
     }
     col /= 16.0;
+  } else {
+    // Crisper edges, never brighter or darker than what is right beside them
+    vec3 n = texture2D(tScene, vUv + vec2(0.0, uPixel.y)).rgb;
+    vec3 s = texture2D(tScene, vUv - vec2(0.0, uPixel.y)).rgb;
+    vec3 e = texture2D(tScene, vUv + vec2(uPixel.x, 0.0)).rgb;
+    vec3 w = texture2D(tScene, vUv - vec2(uPixel.x, 0.0)).rgb;
+    vec3 low = min(col, min(min(n, s), min(e, w)));
+    vec3 high = max(col, max(max(n, s), max(e, w)));
+    col = clamp(col + (col * 4.0 - n - s - e - w) * 0.22, low * 0.94, high * 1.06);
   }
   float ao = 0.0;
   for (int i = 0; i < 9; i++) {
@@ -116,6 +127,7 @@ void main(){
       glowA.setSize(w >> 2, h >> 2);
       glowB.setSize(w >> 2, h >> 2);
       finish.uniforms.uTexel.value.set(ratio / w, ratio / h);
+      finish.uniforms.uPixel.value.set(1 / w, 1 / h);
     },
     render(world, view) {
       renderer.setRenderTarget(main);

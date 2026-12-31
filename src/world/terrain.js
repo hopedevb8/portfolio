@@ -14,7 +14,17 @@ import {
   WORLD_W,
   WORLD_X0,
   WORLD_Z0,
+  BAY,
+  BEN_THANH,
   BOWLING,
+  CAPE,
+  HOI_AN,
+  HUE,
+  LITERATURE,
+  MAUSOLEUM,
+  MY_SON,
+  ONE_PILLAR,
+  SOUTH_AVENUE,
   FAIR,
   GRID_D,
   GRID_W,
@@ -28,9 +38,10 @@ import {
   toU,
   toV,
 } from './layout';
+import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { GLSL_NOISE, makeRng } from './util';
 
-const PX = 8; // mask pixels per world unit
+const PX = 6; // mask pixels per world unit
 const MASK_W = WORLD_W * PX;
 const MASK_H = WORLD_D * PX;
 
@@ -116,6 +127,22 @@ const paintMask = () => {
   circle('b', PAGODA.x, PAGODA.z, 8.4);
   circle('b', LIGHTHOUSE.x, LIGHTHOUSE.z, 4);
   circle('b', 151, 7, 6.5);
+  // Lawns between paths in front of the mausoleum
+  for (let i = 0; i < 7; i++) {
+    rect('b', MAUSOLEUM.x - 13.5 + i * 4.5, 103.4, 1.1, 8, 0.2);
+  }
+  [100, 103.4].forEach(z => rect('b', MAUSOLEUM.x, z, 28, 1.1, 0.2));
+  rect('b', MAUSOLEUM.x, 106.6, 30, 2.4, 0.3);
+  rect('b', ONE_PILLAR.x, ONE_PILLAR.z + 10.2, 12, 5, 0.5);
+  rect('b', LITERATURE.x, LITERATURE.z + 3.5, 13, 17, 0.5);
+  circle('b', BAY.x, BAY.z, 9);
+  rect('b', HUE.x, HUE.z + 6.5, 28, 15, 0.6);
+  rect('b', HOI_AN.x - 1, HOI_AN.z - 1, 42, 9, 0.5);
+  rect('b', HOI_AN.x - 1, SOUTH_AVENUE + 3.6, 42, 3, 0.5);
+  circle('b', MY_SON.x, MY_SON.z, 8.5);
+  rect('b', MY_SON.x, MY_SON.z + 10, 3, 8, 0.4);
+  rect('b', BEN_THANH.x, BEN_THANH.z + 1, 30, 21, 0.6);
+  circle('b', CAPE.x, CAPE.z, 6.5);
   rect('b', BOWLING.x, BOWLING.z, BOWLING.w + 3, BOWLING.d + 4, 1);
 
   // Rice on the mountain, painted small and scaled up so its edges stay soft
@@ -181,7 +208,7 @@ export const createTerrain = shared => {
 
   // Tiles, so whatever is off screen costs nothing. The terraced mountain gets a finer mesh.
   const TILES_X = 10;
-  const TILES_Z = 6;
+  const TILES_Z = 10;
   const tileW = WORLD_W / TILES_X;
   const tileD = WORLD_D / TILES_Z;
   const tile = (cx, cz) => {
@@ -241,22 +268,34 @@ vec3 m = texture2D(uMask, muv).rgb;
 float n1 = vnoise(vW.xz * 0.22);
 float n2 = vnoise(vW.xz * 1.9);
 float n3 = vnoise(vW.xz * 7.0);
+float px = length(fwidth(vW.xz));
+float fine = 1.0 - smoothstep(0.03, 0.12, px);
+float n4 = mix(0.5, vnoise(vW.xz * 31.0), fine);
+float n5 = mix(0.5, vnoise(vW.xz * vec2(17.0, 19.0) + 5.0), fine);
 float wob = (n2 - 0.5) * 0.16;
-float country = max(step(12.0, vW.z) * step(abs(vW.x), 95.0), step(vW.z, -54.0));
+float country = max(max(step(12.0, vW.z) * step(abs(vW.x), 95.0) * step(vW.z, 56.0), step(vW.z, -54.0)), step(190.0, vW.z) * step(vW.x, -36.0));
 float broad = vnoise(vW.xz * 0.05 + 3.0);
 vec3 col = mix(hex(0x4f8a2f), hex(0x86b33c), n1 * 0.6 + n2 * 0.4);
 col = mix(col, hex(0xa9b24a), smoothstep(0.55, 0.85, broad) * 0.6);
 col *= 0.9 + n3 * 0.2;
+col *= 0.84 + n4 * 0.2 + n5 * 0.12;
 // beach
 float sand = 1.0 - smoothstep(-0.42, -0.06, vW.y + wob * 0.5);
 col = mix(col, mix(hex(0xe9c98d), hex(0xf4deb0), n2), sand);
 col = mix(col, hex(0xb9935f), smoothstep(-0.62, -0.95, vW.y));
+col *= mix(1.0, 0.9 + n4 * 0.12 + n5 * 0.08, sand);
 col = mix(col, col * 0.82, sand * smoothstep(-0.55, -0.72, vW.y)); // damp sand by the water
 // pavement, tiled
 vec2 tile = abs(fract(vW.xz * 0.8) - 0.5);
 float line = smoothstep(0.455, 0.485, max(tile.x, tile.y));
 vec3 pave = mix(hex(0xe6cfa6), hex(0xdcbf93), hash21(floor(vW.xz * 0.8)) * 0.8);
-pave = mix(pave, hex(0xc4a27a), line * 0.7);
+// each slab is four small ones, chipped and swept unevenly
+vec2 quarter = abs(fract(vW.xz * 1.6 + 0.0) - 0.5);
+float hair = smoothstep(0.5 - max(0.02, px * 1.6), 0.5, max(quarter.x, quarter.y)) * fine;
+pave *= 1.0 - hair * 0.14;
+pave *= 0.95 + hash21(floor(vW.xz * 1.6) + 3.0) * 0.08 * fine;
+pave *= 0.88 + n4 * 0.12 + n5 * 0.06 + n2 * 0.06;
+pave = mix(pave, hex(0xb08c66), line * 0.75);
 float isPitch = step(vW.x, 75.0) * step(-36.0, vW.z) * step(${(PITCH.x - PITCH.w / 2 - 1).toFixed(
           1,
         )}, vW.x) * step(vW.z, -9.0);
@@ -283,6 +322,12 @@ col = mix(col, mix(hex(0x8a6a3c), hex(0x6f8a3a), n2), steep);
 float edge = m.r + wob * country;
 vec3 dirt = mix(hex(0xc76f3d), hex(0xd98a50), n2 * 0.7 + n3 * 0.3);
 vec3 tar = mix(hex(0x69748a), hex(0x747f94), n2 * 0.5 + n3 * 0.5);
+// chips in the asphalt, darker patches where it was mended, and hairline cracks
+tar *= 0.8 + n4 * 0.26 + n5 * 0.14;
+tar *= 1.0 - 0.14 * smoothstep(0.66, 0.68, vnoise(vW.xz * 0.31 + 11.0));
+float crack = abs(vnoise(vW.xz * 0.9 + n3 * 0.35) - 0.5);
+tar *= 1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.012 + px * 0.5, crack)) * fine * step(0.55, vnoise(vW.xz * 0.17));
+dirt *= 0.84 + n4 * 0.2 + n5 * 0.12;
 float kerb = smoothstep(0.24, 0.3, edge) * (1.0 - country);
 col = mix(col, hex(0xf2e2c0), kerb);
 col = mix(col, mix(tar, dirt, country), smoothstep(0.46, 0.54, edge));
@@ -330,12 +375,13 @@ export const createWater = (heightMap, shared) => {
     uWet: shared.wet,
     uFogNear: { value: 60 },
     uFogFar: { value: 140 },
+    uReveal: { value: reveal },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: `varying vec3 vW; varying float vD;
-void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
-    fragmentShader: `varying vec3 vW; varying float vD;
+    vertexShader: `varying vec3 vW; varying float vD; ${REVEAL_VERT}
+void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vSeen = vW; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: `varying vec3 vW; varying float vD; ${REVEAL_FRAG}
 uniform float uTime, uFogNear, uFogFar; uniform sampler2D uHeight;
 uniform vec3 uShallow, uDeep, uFoam, uFogColor, uSky, uSun, uSunDir; uniform float uWet;
 ${GLSL_NOISE}
@@ -363,6 +409,13 @@ void main(){
   vec3 view = normalize(cameraPosition - vW);
   float fres = pow(1.0 - max(dot(nrm, view), 0.0), 3.0);
   col = mix(col, uSky, clamp(fres * 1.5, 0.0, 0.6));
+  // the small chop between the big ripples, close up
+  float chop = 1.0 - smoothstep(0.03, 0.14, length(fwidth(vW.xz)));
+  float c0 = vnoise(vW.xz * vec2(3.1, 5.2) + vec2(uTime * 0.7, -uTime * 0.5));
+  float c1 = vnoise(vW.xz * vec2(8.5, 12.0) - vec2(uTime * 0.9, uTime * 0.6));
+  float crest = c0 * 0.62 + c1 * 0.38;
+  col *= 1.0 + (crest - 0.5) * 0.3 * chop;
+  col += uSky * smoothstep(0.66, 0.78, crest) * 0.16 * chop;
   float glint = pow(max(dot(nrm, normalize(view + uSunDir)), 0.0), 260.0);
   col = mix(col, uFoam, foam);
   col += uSun * glint * 1.6;
@@ -374,6 +427,7 @@ void main(){
   col += (1.0 - smoothstep(0.0, 0.05, ring)) * (1.0 - age) * uWet * 0.22;
   col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vD));
   gl_FragColor = vec4(col, 1.0);
+  ${REVEAL_CUT}
   #include <colorspace_fragment>
 }`,
   });
@@ -403,11 +457,14 @@ export const createGrass = (terrain, shared, count, small) => {
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
   geometry.instanceCount = count;
 
+  // The patch grows with the view, its blades wider to cover the same share of the ground
+  const size = { value: SIZE };
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       uMask: { value: terrain.mask },
       uHeight: { value: terrain.heightMap },
+      uSize: size,
       uTime: shared.time,
       uFocus: shared.focus,
       uBike: shared.bike,
@@ -418,7 +475,7 @@ export const createGrass = (terrain, shared, count, small) => {
         '#include <common>',
         `#include <common>
 attribute vec4 aSeed;
-uniform sampler2D uMask, uHeight; uniform float uTime; uniform vec2 uFocus, uRight; uniform vec3 uBike;
+uniform sampler2D uMask, uHeight; uniform float uTime, uSize; uniform vec2 uFocus, uRight; uniform vec3 uBike;
 varying vec2 vAt; varying float vTip; varying float vRice; varying float vTone;
 ${GLSL_NOISE}`,
       )
@@ -426,8 +483,9 @@ ${GLSL_NOISE}`,
       .replace(
         '#include <begin_vertex>',
         `
-vec2 at = mod(aSeed.xy * ${SIZE}.0 - uFocus, ${SIZE}.0) - ${SIZE / 2}.0;
-vec2 fade2 = smoothstep(${SIZE / 2}.0, ${SIZE / 2 - 7}.0, abs(at));
+vec2 at = mod(aSeed.xy * uSize - uFocus, uSize) - uSize * 0.5;
+vec2 fade2 = smoothstep(uSize * 0.5, uSize * 0.42, abs(at));
+float stout = uSize / ${SIZE}.0;
 at += uFocus;
 vec2 guv = ${UV('at.x', 'at.y')};
 vec3 gm = texture2D(uMask, guv).rgb;
@@ -447,7 +505,7 @@ float press = (1.0 - smoothstep(0.5, 1.9, length(away))) * step(abs(uBike.y - gh
 bend += normalize(away + 0.001) * press * 1.1;
 float k = position.y;
 vec3 transformed = vec3(at.x, gh, at.y);
-transformed.xz += uRight * position.x * mix(0.27, 0.16, rice) * s;
+transformed.xz += uRight * position.x * mix(0.27, 0.16, rice) * s * stout;
 transformed.xz += bend * k * tall * s;
 transformed.y += k * tall * s * (1.0 - press * 0.6);
 vAt = at; vTip = k; vRice = rice; vTone = vnoise(at * 0.22) * 0.75 + aSeed.w * 0.35;`,
@@ -480,5 +538,8 @@ diffuseColor.rgb = mix(root, tip, vTip * vTip * 0.35 + vTip * 0.65) * (1.0 - clo
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
+  mesh.userData.spread = k => {
+    size.value = SIZE * k;
+  };
   return mesh;
 };

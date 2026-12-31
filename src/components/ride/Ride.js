@@ -5,6 +5,7 @@ import { useRoad, useWork } from '../profile/data';
 import Panel from './Panel';
 import TownMap from './TownMap';
 import Touch from './Touch';
+import { Icon, Warning } from './icons';
 import { Hud, Intro, Stage } from './styles';
 
 const read = (key, fallback) => {
@@ -41,16 +42,34 @@ const SKIES = {
   ],
 };
 
+// How far back the camera stays, what it's called, and the frame its icon draws round the bike
+const VIEWS = [
+  [1, 'Normal view', 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'],
+  [1.7, 'Wide view', 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M12 9v6M9 12h6'],
+  [2.25, 'Widest view', 'M10 10H5M10 10V5M14 10h5M14 10V5M10 14H5M10 14v5M14 14h5M14 14v5'],
+];
+
+// What Enter does at each kind of place
 const ACTIONS = {
-  job: 'Read the milestone',
-  about: 'Stop for coffee',
+  job: 'Read this stone',
+  about: 'Stop for a coffee',
   skills: 'Look at the boats',
-  contact: 'Write to me',
-  race: 'Race to the mountain top',
-  bowling: 'Set the pins up',
+  contact: 'Go in',
+  race: 'Start the race',
+  bowling: 'Set up the pins',
   lantern: 'Let the lanterns go',
   bell: 'Ring the bell',
+  landmark: 'Read about it',
 };
+
+const KEYS = [
+  [['W', 'A', 'S', 'D'], 'Ride (or arrow keys)'],
+  [['Shift'], 'Go faster'],
+  [['Space'], 'Brake'],
+  [['V'], 'Wider view'],
+  [['H'], 'Horn'],
+  [['R'], 'Back to the gate'],
+];
 
 const Ride = () => {
   const { portfolio } = usePortfolio();
@@ -69,7 +88,7 @@ const Ride = () => {
   const world = useRef(null);
   const [data, setData] = useState(null); // what the town was built from
   const [failed, setFailed] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(false); // from the first move on
   const [near, setNear] = useState(null);
   const [open, setOpen] = useState(null);
   const [map, setMap] = useState(false);
@@ -80,13 +99,16 @@ const Ride = () => {
   const [sound, setSound] = useState(true);
   const [touch, setTouch] = useState(false);
   const [help, setHelp] = useState(true);
+  const [view, setView] = useState(0);
   const [note, setNote] = useState('');
+  const [warning, setWarning] = useState(false);
   const noteTimer = useRef(0);
 
-  const say = useCallback(text => {
+  const say = useCallback((text, time = 3200, warn = false) => {
     clearTimeout(noteTimer.current);
     setNote(text);
-    noteTimer.current = setTimeout(() => setNote(''), 3200);
+    setWarning(warn);
+    noteTimer.current = setTimeout(() => setNote(''), time);
   }, []);
 
   useEffect(() => {
@@ -114,6 +136,10 @@ const Ride = () => {
           small: coarse || window.innerWidth < 760,
           reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           on: {
+            begin: () => {
+              setPlaying(true);
+              say('Each parcel is a project. Find its shop and drop it off.', 5200);
+            },
             near: setNear,
             open: place => {
               setOpen(place);
@@ -123,21 +149,21 @@ const Ride = () => {
               setDelivered(keysDone);
               save('ride-delivered', keysDone);
               if (keysDone.length === keys.length) {
-                say('That was the last parcel. Every project delivered.');
+                say('That was the last parcel. All delivered.');
               }
             },
-            splash: () => say('Into the river. Back on the road in a second.'),
+            splash: () => say('Splash! You’ll be back on the road in a second.'),
+            ward: () => say('Please stay outside. This is the Ho Chi Minh Mausoleum.', 3600, true),
             goal: () => say('Goal!'),
-            train: () => say('The train does not stop for parcels.'),
-            pins: (hit, all) =>
-              say(hit === all ? 'Strike! All ten down.' : `${hit} of ${all} pins down.`),
+            train: () => say('Careful, the train won’t stop.'),
+            pins: (hit, all) => say(hit === all ? 'Strike!' : `${hit} of ${all} pins down`),
             treat: (ids, all) => {
               setTreats(ids);
               save('ride-treats', ids);
               say(
                 ids.length === all
-                  ? 'You found every bánh mì in town.'
-                  : `Bánh mì found: ${ids.length} of ${all}.`,
+                  ? 'That’s every bánh mì in town.'
+                  : `Bánh mì ${ids.length} of ${all}`,
               );
             },
             race: setRace,
@@ -148,14 +174,14 @@ const Ride = () => {
               }
               say(
                 best && time >= best
-                  ? `Heaven’s Gate in ${clock(time)}. Your best is ${clock(best)}.`
-                  : `Heaven’s Gate in ${clock(time)}. A new best!`,
+                  ? `Finished in ${clock(time)}. Your best is ${clock(best)}.`
+                  : `Finished in ${clock(time)}, your best so far.`,
               );
             },
             act: place => {
               setHelp(false);
               if (place.type === 'race') {
-                say('Follow the yellow arches to the top.');
+                say('Follow the yellow arches up the mountain.');
               }
             },
           },
@@ -168,6 +194,9 @@ const Ride = () => {
         if (window.location.hash === '#debug') {
           window.ride = made;
         }
+        const wide = VIEWS[read('ride-view', 0)] ? read('ride-view', 0) : 0;
+        made.setView(VIEWS[wide][0]);
+        setView(wide);
         setDelivered(saved);
         setSky(made.sky());
         setTreats(list(read('ride-treats')));
@@ -201,6 +230,14 @@ const Ride = () => {
     }
   }, [near, open]);
 
+  const nextView = (view + 1) % VIEWS.length;
+  const changeView = useCallback(() => {
+    world.current.setView(VIEWS[nextView][0]);
+    setView(nextView);
+    save('ride-view', nextView);
+    say(VIEWS[nextView][1], 1600);
+  }, [nextView, say]);
+
   useEffect(() => {
     const onKey = event => {
       if (event.key === 'Escape') {
@@ -208,11 +245,13 @@ const Ride = () => {
         setMap(false);
       } else if (event.code === 'KeyM' && playing && !event.metaKey && !event.ctrlKey) {
         setMap(value => !value);
+      } else if (event.code === 'KeyV' && playing && !event.metaKey && !event.ctrlKey) {
+        changeView();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [playing]);
+  }, [playing, changeView]);
 
   useEffect(() => {
     if (!playing) {
@@ -222,13 +261,6 @@ const Ride = () => {
     return () => clearTimeout(timer);
   }, [playing]);
 
-  const ride = () => {
-    world.current.start(sound);
-    setPlaying(true);
-    if (document.activeElement) {
-      document.activeElement.blur();
-    }
-  };
   const [nextSky] = SKIES[sky];
   const changeSky = event => {
     world.current.setSky(nextSky);
@@ -253,11 +285,11 @@ const Ride = () => {
 
   const ready = Boolean(data);
   const total = data ? data.projects.length : 0;
-  const label = place => {
+  const action = place => {
     if (place.type !== 'project') {
       return ACTIONS[place.type];
     }
-    return delivered.includes(place.id) ? `Open ${place.title}` : `Deliver to ${place.title}`;
+    return delivered.includes(place.id) ? 'See the project' : 'Deliver the parcel';
   };
 
   return (
@@ -265,120 +297,140 @@ const Ride = () => {
       <canvas className="world" ref={canvas} aria-hidden="true" />
 
       {!playing && (
-        <Intro>
+        <Intro className={ready && sky === 'night' ? 'night' : ''}>
           <h1>{portfolio.profile?.name}</h1>
-          {failed ? (
-            <p>
-              This page draws a 3D town, and your browser couldn’t start it. Everything in it is on
-              my profile too.
-            </p>
-          ) : (
-            <p>
-              I’m a {String(portfolio.profile?.role || '').toLowerCase()} in Vietnam. Every parcel
-              on this bike is a project I worked on. Ride into town and deliver them.
+          <p>{[portfolio.profile?.role, portfolio.profile?.location].filter(Boolean).join(', ')}</p>
+          {failed && (
+            <p className="failed">
+              Your browser can’t run the 3D town on this page. My projects and contact details are
+              all on my <Link to="/profile/">profile</Link>.
             </p>
           )}
-          <div className="go">
-            {!failed && (
-              <button className="ride" type="button" onClick={ride} disabled={!ready}>
-                {ready ? 'Start riding' : 'Loading the town'}
-              </button>
-            )}
-            <Link className="plain" to="/profile/">
-              View my profile
-            </Link>
-          </div>
+          {ready && (
+            <p className="hint">
+              {touch ? (
+                'Push the stick to ride'
+              ) : (
+                <>
+                  <span>
+                    {KEYS[0][0].map(key => (
+                      <kbd key={key}>{key}</kbd>
+                    ))}
+                  </span>
+                  or the arrow keys to ride
+                </>
+              )}
+            </p>
+          )}
         </Intro>
       )}
 
-      {playing && (
-        <Hud className={touch ? 'touch' : ''}>
-          <div className="plate" aria-live="polite">
-            <b>
-              {delivered.length}/{total}
-            </b>
-            <span>delivered</span>
+      <Hud className={touch ? 'touch' : ''}>
+        {playing && (
+          <div className="count">
+            <div className="plate" aria-live="polite">
+              <span>Delivered</span>
+              <b>
+                {delivered.length}/{total}
+              </b>
+            </div>
             {treats.length > 0 && (
-              <i>
-                {treats.length}/{world.current.treats} bánh mì
-              </i>
+              <p>
+                Bánh mì {treats.length}/{world.current.treats}
+              </p>
+            )}
+            {delivered.length === total && total > 0 && (
+              <button className="again" type="button" onClick={again}>
+                Load up again
+              </button>
             )}
           </div>
-          {delivered.length === total && total > 0 && (
-            <button className="tool again" type="button" onClick={again}>
-              Load up again
-            </button>
+        )}
+        <div className="tools">
+          {ready && (
+            <>
+              <button className="tool" type="button" onClick={() => setMap(true)}>
+                Map
+              </button>
+              <button
+                className="tool icon"
+                type="button"
+                onClick={event => {
+                  changeView();
+                  event.currentTarget.blur();
+                }}
+                aria-label={`Change to ${VIEWS[nextView][1].toLowerCase()}`}
+                title={`Change to ${VIEWS[nextView][1].toLowerCase()}`}>
+                <Icon d={VIEWS[nextView][2]} />
+              </button>
+              <button
+                className="tool icon"
+                type="button"
+                onClick={changeSky}
+                aria-label={`Change to ${nextSky}`}
+                title={`Change to ${nextSky}`}>
+                <Icon d={SKIES[sky][1]} />
+              </button>
+              <button
+                className="tool icon"
+                type="button"
+                onClick={toggleSound}
+                aria-label={sound ? 'Turn sound off' : 'Turn sound on'}
+                title={sound ? 'Turn sound off' : 'Turn sound on'}>
+                <Icon
+                  d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z${
+                    sound
+                      ? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11'
+                      : 'M16 9.5l5 5M21 9.5l-5 5'
+                  }`}
+                />
+              </button>
+            </>
           )}
-          <div className="tools">
-            <button className="tool" type="button" onClick={() => setMap(true)}>
-              Map
-            </button>
-            <button
-              className="tool icon"
-              type="button"
-              onClick={changeSky}
-              aria-label={`Change to ${nextSky}`}
-              title={`Change to ${nextSky}`}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={SKIES[sky][1]} />
-              </svg>
-            </button>
-            <button
-              className="tool icon"
-              type="button"
-              onClick={toggleSound}
-              aria-label={sound ? 'Turn sound off' : 'Turn sound on'}
-              title={sound ? 'Turn sound off' : 'Turn sound on'}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" />
-                {sound ? (
-                  <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
-                ) : (
-                  <path d="m16 9.5 5 5M21 9.5l-5 5" />
-                )}
-              </svg>
-            </button>
-            <Link className="tool" to="/profile/">
-              Profile
-            </Link>
-          </div>
+          <Link className="tool" to="/profile/">
+            Profile
+          </Link>
+        </div>
 
-          {race && (
-            <div className="race">
-              <b>{clock(race.time)}</b>
-              <span>
-                Arch {race.gate + 1} of {race.gates}
-              </span>
-            </div>
-          )}
-          {note && (
-            <p className="note" role="status">
-              {note}
-            </p>
-          )}
-          {help && !touch && (
-            <dl className="keys">
-              <dt>W A S D or arrows</dt>
-              <dd>Ride</dd>
-              <dt>Shift</dt>
-              <dd>Boost</dd>
-              <dt>Space</dt>
-              <dd>Brake and slide</dd>
-              <dt>H</dt>
-              <dd>Horn</dd>
-              <dt>R</dt>
-              <dd>Back to the gate</dd>
-            </dl>
-          )}
-          {near && !race && !open && !map && (
-            <button className="prompt" type="button" onClick={() => world.current.interact()}>
-              {!touch && <kbd>Enter</kbd>}
-              {label(near)}
-            </button>
-          )}
-          {touch && world.current && <Touch world={world.current} />}
-        </Hud>
-      )}
+        {race && (
+          <div className="race">
+            <b>{clock(race.time)}</b>
+            <span>
+              Arch {race.gate + 1} of {race.gates}
+            </span>
+          </div>
+        )}
+        {note && (
+          <p className={warning ? 'note warning' : 'note'} role={warning ? 'alert' : 'status'}>
+            {warning && <Warning />}
+            {note}
+          </p>
+        )}
+        {playing && help && !touch && (
+          <dl className="keys">
+            {KEYS.map(([keys, what]) => (
+              <div key={what}>
+                <dt>
+                  {keys.map(key => (
+                    <kbd key={key}>{key}</kbd>
+                  ))}
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {near && !race && !open && !map && (
+          <button className="prompt" type="button" onClick={() => world.current.interact()}>
+            {!touch && <kbd>Enter</kbd>}
+            <span>
+              <b>{action(near)}</b>
+              {near.title}
+            </span>
+          </button>
+        )}
+        {touch && ready && <Touch world={world.current} />}
+      </Hud>
 
       {open && data && (
         <Panel place={open} data={data} portfolio={portfolio} onClose={() => setOpen(null)} />

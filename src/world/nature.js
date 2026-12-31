@@ -120,7 +120,7 @@ export const palm = (b, x, z, rng) => {
     const dir = (f / fronds) * Math.PI * 2 + rng() * 0.3;
     const len = 2.5 + rng() * 0.7;
     const rise = 0.5 + rng() * 0.6;
-    const segs = 7;
+    const segs = 15;
     const pos = [];
     const at = t => [
       Math.cos(dir) * len * t,
@@ -131,9 +131,16 @@ export const palm = (b, x, z, rng) => {
     for (let i = 0; i < segs; i++) {
       const p0 = at(i / segs);
       const p1 = at((i + 1) / segs);
-      const width = 0.62 * Math.sin(((i + 0.8) / (segs + 0.6)) * Math.PI) + 0.08;
+      // Slim leaflets, longest a third of the way out, hanging a little and pointing forwards
+      const t = (i + 0.5) / segs;
+      const width = 0.86 * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) ** 0.7 + 0.1;
+      const on = 0.16 + t * 0.2;
       [1, -1].forEach(s => {
-        const out = [p1[0] + side[0] * s * width, p1[1] - 0.24, p1[2] + side[2] * s * width];
+        const out = [
+          p1[0] + side[0] * s * width + Math.cos(dir) * on,
+          p1[1] - 0.16 - width * 0.36 - (i % 3) * 0.05,
+          p1[2] + side[2] * s * width + Math.sin(dir) * on,
+        ];
         pos.push(...(s > 0 ? [...p0, ...out, ...p1] : [...p0, ...p1, ...out]));
       });
     }
@@ -145,6 +152,15 @@ export const palm = (b, x, z, rng) => {
     }
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     b.add(g, f % 2 ? '#93c94a' : '#74b440', ...tip, { kind: 'leaf', ao: 0.85 });
+    b.tube(
+      '#a9b861',
+      [0, 0.35, 0.7, 1].map(t => at(t).map((n, k) => n + tip[k])),
+      0.025,
+      {
+        seg: 6,
+        sides: 3,
+      },
+    );
   }
 };
 
@@ -162,6 +178,7 @@ export const stone = (b, x, y, z, r, rng, hex) => {
     s: [r, r * (0.6 + rng() * 0.3), r * (0.75 + rng() * 0.4)],
     ry: rng() * 6,
     ao: 0.7,
+    surf: 'rock',
   });
 };
 
@@ -182,32 +199,60 @@ export const rocks = (props, x, z, size, rng, kinds) => {
   }
 };
 
-/** Hạ Long style limestone, green on top. */
+/** A limestone tower: sheer grooved sides, a leaning uneven crown, undercut by the tide. */
 export const karst = (b, clusters, x, z, r, h, rng) => {
-  const rings = 7;
-  const g = new THREE.CylinderGeometry(1, 1, 1, 13, rings, false);
+  const rings = 8;
+  const around = 19;
+  const g = new THREE.CylinderGeometry(1, 1, 1, around, rings, false);
   const p = g.attributes.position;
-  const bumps = Array.from({ length: 14 * 9 }, () => rng());
+  // Each groove runs the whole way up; no two stones along it are quite alike
+  const grooves = Array.from({ length: around }, (_, i) => (i % 3 ? 0.08 : -0.16) + rng() * 0.24);
+  const nudge = Array.from({ length: around * (rings + 1) }, () => [rng(), rng(), rng()]);
+  const [leanX, leanZ, oval] = [(rng() - 0.5) * 0.3, (rng() - 0.5) * 0.2, 0.82 + rng() * 0.3];
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) + 0.5;
     const a = Math.atan2(p.getZ(i), p.getX(i));
     const flat = Math.hypot(p.getX(i), p.getZ(i));
-    const slot =
-      ((Math.round(((a + Math.PI) / (Math.PI * 2)) * 13) % 13) + Math.round(t * rings) * 13) %
-      bumps.length;
+    const slot = Math.round(((a + Math.PI) / (Math.PI * 2)) * around) % around;
+    const [n0, n1, n2] = nudge[slot + Math.round(t * rings) * around];
     const swell =
       flat *
       r *
-      (0.86 + Math.sin(t * 2.6 + 0.5) * 0.24 + (bumps[slot] - 0.5) * 0.36) *
-      (1 - Math.pow(t, 5) * 0.45);
+      (t < 0.1 ? 0.88 : 1) *
+      (0.93 + grooves[slot] + n0 * 0.16 - t * 0.12) *
+      (1 - Math.max(0, t - 0.68) ** 1.5 * 2.4);
+    const turn = a + (n1 - 0.5) * 0.3 * flat;
+    const loose = t > 0 && flat > 0.1 ? (n2 - 0.5) * h * (t > 0.95 ? 0.2 : 0.09) : 0;
     p.setXYZ(
       i,
-      Math.cos(a) * swell,
-      t * h + (flat > 0.1 ? (bumps[(slot + 5) % bumps.length] - 0.5) * h * 0.07 : 0),
-      Math.sin(a) * swell,
+      Math.cos(turn) * swell * oval + leanX * r * t * t,
+      t * h + loose,
+      (Math.sin(turn) * swell) / oval + leanZ * r * t * t,
     );
   }
-  b.add(g, '#b8b3b4', x, -2, z, { flat: true, ao: 0.62 });
+  b.add(g, ['#c6c6a4', '#cfcaa9', '#bcc09f'][Math.floor(rng() * 3)], x, -2, z, {
+    flat: true,
+    ao: 0.62,
+    surf: 'rock',
+  });
+  // Pale streaks where the rock face has split off
+  for (let i = 0; i < 5; i++) {
+    const a = rng() * Math.PI * 2;
+    const y = h * (0.25 + rng() * 0.3);
+    b.box(
+      '#dcd8c6',
+      0.7 + rng() * 0.9,
+      h * (0.12 + rng() * 0.16),
+      0.5,
+      x + Math.cos(a) * r * 0.93 * oval,
+      y,
+      z + (Math.sin(a) * r * 0.93) / oval,
+      {
+        ry: -a + Math.PI / 2,
+        ao: 0.9,
+      },
+    );
+  }
   const n = Math.round(4 + r * 1.6);
   for (let i = 0; i < n; i++) {
     const a = rng() * Math.PI * 2;

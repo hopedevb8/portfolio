@@ -3,6 +3,7 @@ import { navigate } from 'gatsby';
 import '@fontsource/bungee/400.css';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/be-vietnam-pro/700.css';
 import { Head } from '@components';
 import { PortfolioProvider } from '../context/portfolio';
 import ProfileStyle from '../components/profile/styles';

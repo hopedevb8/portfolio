@@ -255,6 +255,7 @@ const buildHighlands = (b, signs, colliders, places) => {
     h: 0.95,
     bg: '#8f2415',
     fg: '#ffe08a',
+    border: '#ffe08a',
     position: [SUMMIT.x, top + 4.58, SUMMIT.z - 3.42],
   });
   [1, -1].forEach(s =>
@@ -486,8 +487,7 @@ const buildSeaside = (b, signs, colliders, places, props, lamps, clusters, rng) 
   [1, -1].forEach(s => b.box(WOOD, 0.22, 3.6, 0.22, lx + s * 2.6, 0, lz - d / 2 - 0.4));
   colliders.push({ x: lx, z: lz - d / 2 - 0.3, hx: w / 2 + 0.7, hz: 0.25, h: 3 });
   signs.add({
-    text: 'BÔ-LINH',
-    sub: 'Bowling',
+    text: 'BOWLING',
     w: 5.6,
     h: 1.4,
     bg: '#fbbc2a',
@@ -541,7 +541,7 @@ const buildFair = (b, signs, colliders, places, props, lamps) => {
   b.box('#5b3f95', 1, 1.5, 8, x + 17, 4.6, RED_BRIDGE.z, { ao: 0.9 });
   b.at(x + 17, 6.1, RED_BRIDGE.z, Math.PI / 2, () => tiledRoof(b, 8.8, 2, 0.8, 0, 0));
   signs.add({
-    text: 'HỘI ĐÈN',
+    text: 'HỘI HOA ĐĂNG',
     sub: 'Lantern fair',
     w: 6.4,
     h: 1.3,

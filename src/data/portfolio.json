@@ -13,7 +13,7 @@
     "email": "nguyendinhhop8400@gmail.com",
     "navLinks": [
       {
-        "name": "Work",
+        "name": "Projects",
         "url": "/#projects"
       },
       {
@@ -50,17 +50,17 @@
     }
   },
   "hero": {
-    "greeting": "Hi, I'm",
+    "greeting": "Hi, I’m",
     "headline": "Dinh Hop",
-    "subheadline": "I ship frontends.",
-    "description": "Frontend developer in Vietnam. Since 2021 I've been delivering online stores, dashboards and apps with React, Next.js, React Native and Shopify.",
+    "subheadline": "I build stores, dashboards and apps.",
+    "description": "I’m a frontend developer in Vietnam. I’ve been doing this since 2021, mostly with React, Next.js, React Native and Shopify.",
     "ctaLabel": "Email me"
   },
   "about": {
     "paragraphs": [
-      "I'm Hop, a frontend developer in Vietnam. I started in 2021 building websites with HTML, CSS and jQuery. By 2025 I was Frontend Sub Lead at Heligate, assigning tasks, reviewing code and keeping releases on time.",
-      "A lot of my work is e-commerce: Shopify stores for EVISU, Mothercare Hong Kong and Best Bean Best Cup. The rest is mostly React and Next.js, from proxy dashboards to NFT communities, plus a React Native app.",
-      "I care about responsive UI, maintainable code and delivering when I said I would."
+      "I’m Hop. I started in 2021, building websites with HTML, CSS and jQuery. By 2025 I was Frontend Sub Lead at Heligate, where I assigned the work, reviewed code and kept releases on time.",
+      "A lot of my work is online stores: EVISU, Mothercare Hong Kong and Best Bean Best Cup all run on Shopify. The rest is mostly React and Next.js, from proxy dashboards to NFT community sites, plus one React Native app.",
+      "I care about pages that hold up on a phone, code the next person can read, and finishing on the day I said I would."
     ],
     "skillsIntro": "What I work with",
     "skills": [
@@ -78,8 +78,8 @@
   },
   "contact": {
     "overline": "Get In Touch",
-    "title": "Have something to ship?",
-    "description": "I'm open to frontend roles, and to Shopify, WordPress and React Native projects. Tell me what you're building and when it needs to arrive.",
+    "title": "Write to me",
+    "description": "I’m open to frontend roles, and to Shopify, WordPress and React Native projects. Tell me what you’re building and when you need it.",
     "ctaLabel": "Email me"
   }
 }

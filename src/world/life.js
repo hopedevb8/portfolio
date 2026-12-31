@@ -6,6 +6,12 @@ import {
   LOTUS,
   RAIL_Z,
   SOUTH_ROAD,
+  BAY,
+  CAPE,
+  GOLDEN,
+  HANOI_ROAD,
+  LONG_BIEN,
+  SOUTH_AVENUE,
   START,
   STREET_A,
   STREET_B,
@@ -14,6 +20,7 @@ import {
   landHeight,
   riverZ,
 } from './layout';
+import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { angleDiff, clamp, damp, makeRng } from './util';
 
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -241,8 +248,32 @@ const createTraffic = (scene, material, rng, count) => {
       ]),
     ),
     route(thereAndBack(CLIMB.slice(1, -2))),
+    route(
+      thereAndBack([
+        [LONG_BIEN.x, SOUTH_ROAD + 4],
+        [LONG_BIEN.x, HANOI_ROAD],
+        [44, HANOI_ROAD],
+        [58, 106.4],
+        [98, 105],
+        [BAY.x - 4, BAY.z],
+      ]),
+    ),
+    route(
+      thereAndBack([
+        [-66, HANOI_ROAD],
+        [24, HANOI_ROAD],
+        [18, 128],
+        [14.6, 146],
+        [23, 157.6],
+        [GOLDEN.x, 159],
+        [GOLDEN.x, SOUTH_AVENUE],
+        [-50, SOUTH_AVENUE],
+        [-76, 223],
+        [CAPE.x + 8, CAPE.z + 0.6],
+      ]),
+    ),
   ];
-  const share = [0, 1, 5, 2, 3, 0, 4, 5, 1, 6, 2, 3, 5, 0, 4, 1, 6, 5];
+  const share = [0, 1, 5, 2, 3, 7, 4, 8, 1, 6, 8, 3, 5, 0, 4, 1, 6, 5, 7, 8, 0, 2, 8, 5, 8];
   const paints = [
     '#e2452f',
     '#2f73d0',
@@ -460,6 +491,30 @@ const createPeople = (scene, material, rng, count) => {
     [
       [46, 34],
       [60, 34],
+    ],
+    [
+      [-18, HANOI_ROAD + 3.2],
+      [12, HANOI_ROAD + 3.2],
+    ],
+    [
+      [18, 104.6],
+      [27, 104.6],
+    ],
+    [
+      [BAY.x - 3, BAY.z + 5],
+      [BAY.x + 9, BAY.z + 3],
+    ],
+    [
+      [32, 153.4],
+      [48, 153.4],
+    ],
+    [
+      [23, SOUTH_AVENUE - 5],
+      [62, SOUTH_AVENUE - 5],
+    ],
+    [
+      [-26, SOUTH_AVENUE - 5],
+      [-3, SOUTH_AVENUE - 5],
     ],
   ];
   const shirts = [
@@ -816,9 +871,10 @@ const createAir = (scene, shared, small) => {
         uFocus: { value: new THREE.Vector3() },
         uRight: shared.cameraRight,
         uAmount: { value: 0 },
+        uReveal: { value: reveal },
       },
       vertexShader: `attribute vec4 aSeed; uniform float uTime, uAmount; uniform vec3 uFocus; uniform vec2 uRight;
-varying vec2 vP; varying vec4 vS;
+varying vec2 vP; varying vec4 vS; ${REVEAL_VERT}
 void main(){
   vP = position.xy; vS = aSeed;
   vec3 box = vec3(${o.box.map(n => n.toFixed(1)).join(', ')});
@@ -830,9 +886,11 @@ void main(){
   p += uFocus + vec3(0.0, box.y * 0.5 - 0.5, 0.0);
   vec3 right = vec3(uRight.x, 0.0, uRight.y);
   ${o.shape}
+  vSeen = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
-      fragmentShader: `uniform float uTime, uAmount; varying vec2 vP; varying vec4 vS; void main(){ ${o.paint} }`,
+      fragmentShader: `uniform float uTime, uAmount; varying vec2 vP; varying vec4 vS; ${REVEAL_FRAG}
+void main(){ ${o.paint} ${REVEAL_CUT} }`,
     });
     const mesh = new THREE.Mesh(g, material);
     mesh.frustumCulled = false;
@@ -1106,15 +1164,18 @@ const createMist = (scene, shared) => {
       uSky: shared.sky,
       uTime: shared.time,
       uNight: shared.night,
+      uReveal: { value: reveal },
     },
-    vertexShader: `uniform vec2 uRight; uniform float uTime; varying vec2 vUv;
+    vertexShader: `uniform vec2 uRight; uniform float uTime; varying vec2 vUv; ${REVEAL_VERT}
 void main(){ vUv = uv; vec4 c = instanceMatrix[3]; float s = instanceMatrix[0][0]; float id = float(gl_InstanceID);
 vec3 p = c.xyz + vec3(sin(uTime * 0.07 + id) * 5.0, sin(uTime * 0.2 + id) * 0.4, cos(uTime * 0.05 + id) * 2.0);
 p += vec3(uRight.x, 0.0, uRight.y) * position.x * s * 2.3 + vec3(0.0, 0.85, 0.0) * position.y * s;
+vSeen = p;
 gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `varying vec2 vUv; uniform vec3 uSky; uniform float uNight;
+    fragmentShader: `varying vec2 vUv; uniform vec3 uSky; uniform float uNight; ${REVEAL_FRAG}
 void main(){ vec2 p = vUv * 2.0 - 1.0; float a = 0.0; for (int i = 0; i < 5; i++) { float k = float(i) - 2.0; a = max(a, 1.0 - length((p - vec2(k * 0.27, -abs(k) * 0.13)) * vec2(2.0, 1.5 + abs(k) * 0.3))); }
-gl_FragColor = vec4(mix(vec3(1.0), uSky, 0.35 + uNight * 0.5), smoothstep(0.0, 0.8, a) * 0.5); 
+gl_FragColor = vec4(mix(vec3(1.0), uSky, 0.35 + uNight * 0.5), smoothstep(0.0, 0.8, a) * 0.5);
+${REVEAL_CUT}
 #include <colorspace_fragment>
 }`,
   });
@@ -1141,8 +1202,8 @@ gl_FragColor = vec4(mix(vec3(1.0), uSky, 0.35 + uNight * 0.5), smoothstep(0.0, 0
 /** Everybody and everything that moves on its own. */
 export const createLife = (scene, materials, shared, { small, on }) => {
   const rng = makeRng(88);
-  const traffic = createTraffic(scene, materials.solid, rng, small ? 9 : 18);
-  const people = createPeople(scene, materials.solid, rng, small ? 24 : 54);
+  const traffic = createTraffic(scene, materials.solid, rng, small ? 11 : 25);
+  const people = createPeople(scene, materials.solid, rng, small ? 30 : 74);
   const fowl = createFowl(scene, materials.solid, rng);
   const wings = createWings(scene, shared, rng);
   const air = createAir(scene, shared, small);

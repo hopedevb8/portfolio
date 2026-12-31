@@ -13,7 +13,8 @@ const Section = styled.section`
   gap: 18px;
 
   h1 {
-    font: 400 clamp(2.4rem, 7vw, 5rem) / 1 var(--display);
+    font: 700 clamp(2rem, 5vw, 3.2rem) / 1.1 var(--text);
+    letter-spacing: -0.02em;
   }
 
   a {
@@ -25,9 +26,9 @@ const Section = styled.section`
 const NotFoundPage = () => (
   <ProfileLayout title="Page not found">
     <Section>
-      <h1>Wrong address</h1>
-      <p>There&rsquo;s no page here. It may have moved, or the link has a typo.</p>
-      <Link to="/">Go to the homepage</Link>
+      <h1>No house at this address</h1>
+      <p>The page may have moved, or the link is mistyped.</p>
+      <Link to="/">Back to the town</Link>
     </Section>
   </ProfileLayout>
 );

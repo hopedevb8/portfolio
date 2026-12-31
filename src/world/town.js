@@ -24,6 +24,8 @@ import { STONES, table } from './loose';
 import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
 import { RACE_START } from './games';
 import { createRegions } from './regions';
+import { createGuards, createJunks, createVietnam } from './vietnam';
+import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { clamp, makeRng } from './util';
 
 const WALLS = ['#f4b93f', '#7fcdb8', '#ee8263', '#86bfe0', '#f7ead0', '#f0a9a4', '#b9d777'];
@@ -33,13 +35,20 @@ const SIGN_COLORS = [
   { bg: '#146052', fg: '#ffe08a' },
   { bg: '#16203a', fg: '#fbbc2a' },
   { bg: '#fbbc2a', fg: '#16203a' },
-  { bg: '#2b5fa8', fg: '#ffffff' },
-  { bg: '#fdf9ee', fg: '#cf3a24' },
+  { bg: '#17509e', fg: '#ffffff' },
+  { bg: '#ffffff', fg: '#cf3a24' },
 ];
 const TILE = '#c9563a';
 const TILE_DARK = '#a8432c';
 const WOOD = '#9a6a3c';
 const WARM = '#ffd27a';
+
+/** What the town is built of, by the colour it is painted. */
+const SKIN = {
+  ...Object.fromEntries([...WALLS, '#fff3dc', '#fff7e6', '#f1dfc0'].map(hex => [hex, 'paint'])),
+  ...Object.fromEntries([WOOD, '#7a5230', '#b48a5c', '#7c5a3c'].map(hex => [hex, 'wood'])),
+  '#a99b86': 'block',
+};
 
 /** Stepped clay-tile roof, ridge running left to right. `y` is the eave. */
 export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
@@ -56,7 +65,7 @@ export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
         0,
         y + (h * (i + 0.5)) / rows,
         z + side * (d / 2 - run * (i + 0.5)),
-        { rx: side * pitch, ao: 1 },
+        { rx: side * pitch, ao: 1, surf: 'tile' },
       );
     });
   }
@@ -67,7 +76,11 @@ export const tiledRoof = (b, w, d, h, y, z, hex = TILE, dark = TILE_DARK) => {
     [0, h - 0.1],
   ];
   [1, -1].forEach(side =>
-    b.extrude('#f1dfc0', gable, 0.12, side * (w / 2 - 0.22), y, z, { ry: Math.PI / 2, ao: 1 }),
+    b.extrude('#f1dfc0', gable, 0.12, side * (w / 2 - 0.22), y, z, {
+      ry: Math.PI / 2,
+      ao: 1,
+      surf: 'plaster',
+    }),
   );
 };
 
@@ -487,6 +500,7 @@ const buildMilestones = (signs, colliders, props, jobs) =>
     });
     signs.add({
       text: 'KM',
+      res: 2,
       w: 1.5,
       h: 0.8,
       fg: '#ffffff',
@@ -496,6 +510,7 @@ const buildMilestones = (signs, colliders, props, jobs) =>
     signs.add({
       text: start,
       sub: company,
+      res: 2,
       w: 2.4,
       h: 1.7,
       fg: '#16203a',
@@ -571,6 +586,7 @@ const buildCafe = (b, signs, colliders, clusters, props, lamps) => {
   });
   signs.add({
     text: 'CÀ PHÊ',
+    res: 2,
     w: 3,
     h: 0.72,
     bg: '#fbbc2a',
@@ -632,8 +648,9 @@ const buildPost = (b, signs, colliders, props) => {
     sub: 'Post office',
     w: 4.6,
     h: 1.25,
-    bg: '#146052',
-    fg: '#ffe08a',
+    bg: '#17509e',
+    fg: '#ffffff',
+    border: '#ffffff',
     position: [x, 4.2, z - 0.2],
   });
   colliders.push({ x, z: z - 3.4, hx: 7.1, hz: 3 });
@@ -669,11 +686,12 @@ const buildDock = (b, signs, colliders, props, lamps) => {
     sub: 'Floating market',
     w: 5.3,
     h: 1.25,
-    bg: '#2b5fa8',
+    bg: '#17509e',
     fg: '#ffffff',
+    border: '#ffffff',
     position: [x, 3.2, DOCK.z + 4.95],
   });
-  b.box('#24508e', 5.5, 1.4, 0.12, x, 2.5, DOCK.z + 4.85, { ao: 1 });
+  b.box('#0f3b78', 5.5, 1.4, 0.12, x, 2.5, DOCK.z + 4.85, { ao: 1 });
   [1, -1].forEach(s => colliders.push({ x: x + s * 2.75, z: DOCK.z + 4.8, r: 0.18 }));
   lampPost(props, lamps, x - 4.4, DOCK.z + 5.6, 1);
 };
@@ -867,11 +885,10 @@ const createLampPools = (scene, shared, lamps) => {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uNight: shared.night },
-    vertexShader:
-      'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-    fragmentShader:
-      'varying vec2 vUv; uniform float uNight; void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.0) * uNight; gl_FragColor = vec4(vec3(1.0, 0.62, 0.22) * a * 0.55, 1.0); }',
+    uniforms: { uNight: shared.night, uReveal: { value: reveal } },
+    vertexShader: `varying vec2 vUv; ${REVEAL_VERT} void main(){ vUv = uv; vSeen = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 vUv; uniform float uNight; ${REVEAL_FRAG} void main(){ float d = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.0) * uNight; gl_FragColor = vec4(vec3(1.0, 0.62, 0.22) * a * 0.55, 1.0);
+${REVEAL_CUT.replace(/gl_FragColor.*/, '')} }`,
   });
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -928,6 +945,7 @@ export const buildBuffalo = (b, x, z, ry, colliders) => {
 export const createTown = (scene, materials, signs, shared, terrain, data, small) => {
   const rng = makeRng(2026);
   const b = new Builder();
+  b.skin = SKIN;
   const colliders = [];
   const clusters = [];
   const props = [{ kind: 'ball', x: PITCH.x, z: PITCH.z }];
@@ -954,6 +972,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     });
     signs.add({
       text: project.title,
+      number: String(i + 1),
       w: 7.3,
       h: 1.24,
       ...color,
@@ -1122,6 +1141,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     rng,
     clear,
   });
+  createVietnam(b, { signs, colliders, places, props, lamps, clusters, clear });
   places.push({
     id: 'race',
     type: 'race',
@@ -1162,94 +1182,101 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
       )
     );
   };
-  const spot = () => [-190 + rng() * 385, -160 + rng() * 212];
-  const wild = small ? 170 : 360;
-  for (let tries = 0, planted = 0; tries < 9000 && planted < wild; tries++) {
-    const [x, z] = spot();
-    if (Math.abs(z - RAIL_Z) < 5 || !free(x, z, 1.7, 6)) {
-      continue;
-    }
-    clear.push([x, z]);
-    planted += 1;
-    const shore = [
-      [5, 0],
-      [-5, 0],
-      [0, 5],
-      [0, -5],
-    ].some(([dx, dz]) => landHeight(x + dx, z + dz) < -0.3);
-    const north = z < -58;
-    const dice = rng();
-    if (x > 108 && rng() < 0.55) {
-      continue;
-    }
-    let kind = 'round';
-    if (x > 108 || (shore && !north)) {
-      kind = dice < 0.8 ? 'palm' : 'banana';
-    } else if (north) {
-      kind = dice < 0.42 ? 'pine' : dice < 0.62 ? 'blossom' : dice < 0.78 ? 'bamboo' : 'round';
-    } else if (x < -100) {
-      kind = dice < 0.35 ? 'blossom' : dice < 0.6 ? 'flame' : 'round';
-    } else {
-      kind =
-        dice < 0.14
-          ? 'palm'
-          : dice < 0.3
-          ? 'flame'
-          : dice < 0.42
-          ? 'banana'
-          : dice < 0.52
-          ? 'bamboo'
-          : 'round';
-    }
-    if (kind === 'palm') {
-      palm(b, x, z, rng);
-    } else {
-      tree(b, clusters, x, z, rng, kind);
-    }
-    colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34, sway: 3 });
-  }
-  for (let i = 0, tries = 0; i < (small ? 70 : 150) && tries < 2500; tries++) {
-    const [x, z] = spot();
-    if (Math.abs(z - RAIL_Z) > 3 && free(x, z, 0.9)) {
-      i += 1;
-      const r = 0.55 + rng() * 0.5;
-      const y = landHeight(x, z);
-      const hex = ['#e2578f', '#6fae45', '#558f3c', '#8dba3f', '#f0a03c'][Math.floor(rng() * 5)];
-      clusters.push({ x, y: y + r * 0.45, z, r, hex });
-      clusters.push({ x: x + r * 0.9, y: y + r * 0.25, z: z + r * 0.4, r: r * 0.62, hex });
-    }
-  }
-  for (let i = 0, tries = 0; i < (small ? 40 : 95) && tries < 2500; tries++) {
-    const [x, z] = spot();
-    if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
-      i += 1;
-      const size = 0.45 + rng() * rng() * 1.1;
-      rocks(props, x, z, size, rng, STONES);
-      colliders.push({ x, z, r: size, loose: true });
-    }
-  }
   const flowers = [];
   const petals = ['#ffffff', '#ffd34d', '#ff8fb4', '#c79bff', '#ff7a4a'];
-  for (let tries = 0; tries < 2600 && flowers.length < (small ? 500 : 1700); tries++) {
-    const [x, z] = spot();
-    if (!free(x, z, 0.8)) {
-      continue;
+  const plant = (spot, wild, share) => {
+    for (let tries = 0, planted = 0; tries < 9000 && planted < wild; tries++) {
+      const [x, z] = spot();
+      if (Math.abs(z - RAIL_Z) < 5 || !free(x, z, 1.7, 6)) {
+        continue;
+      }
+      clear.push([x, z]);
+      planted += 1;
+      const shore = [
+        [5, 0],
+        [-5, 0],
+        [0, 5],
+        [0, -5],
+      ].some(([dx, dz]) => landHeight(x + dx, z + dz) < -0.3);
+      const north = z < -58;
+      const dice = rng();
+      if (x > 108 && rng() < 0.55) {
+        continue;
+      }
+      let kind = 'round';
+      if (z > 176) {
+        kind = dice < 0.62 ? 'palm' : dice < 0.8 ? 'banana' : 'round';
+      } else if (x > 108 || (shore && !north)) {
+        kind = dice < 0.8 ? 'palm' : 'banana';
+      } else if (north) {
+        kind = dice < 0.42 ? 'pine' : dice < 0.62 ? 'blossom' : dice < 0.78 ? 'bamboo' : 'round';
+      } else if (x < -100) {
+        kind = dice < 0.35 ? 'blossom' : dice < 0.6 ? 'flame' : 'round';
+      } else {
+        kind =
+          dice < 0.14
+            ? 'palm'
+            : dice < 0.3
+            ? 'flame'
+            : dice < 0.42
+            ? 'banana'
+            : dice < 0.52
+            ? 'bamboo'
+            : 'round';
+      }
+      if (kind === 'palm') {
+        palm(b, x, z, rng);
+      } else {
+        tree(b, clusters, x, z, rng, kind);
+      }
+      colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34, sway: 3 });
     }
-    const hex = petals[Math.floor(rng() * petals.length)];
-    for (let k = 0; k < 13; k++) {
-      const [fx, fz] = [x + (rng() - 0.5) * 3.4, z + (rng() - 0.5) * 2.6];
-      const [r, g, p] = terrain.sampleMask(fx, fz);
-      if (r + g + p < 0.1 && landHeight(fx, fz) > -0.05) {
-        flowers.push({ x: fx, z: fz, s: 0.85 + rng() * 0.7, hex });
+    for (let i = 0, tries = 0; i < (small ? 70 : 150) * share && tries < 2500; tries++) {
+      const [x, z] = spot();
+      if (Math.abs(z - RAIL_Z) > 3 && free(x, z, 0.9)) {
+        i += 1;
+        const r = 0.55 + rng() * 0.5;
+        const y = landHeight(x, z);
+        const hex = ['#e2578f', '#6fae45', '#558f3c', '#8dba3f', '#f0a03c'][Math.floor(rng() * 5)];
+        clusters.push({ x, y: y + r * 0.45, z, r, hex });
+        clusters.push({ x: x + r * 0.9, y: y + r * 0.25, z: z + r * 0.4, r: r * 0.62, hex });
       }
     }
-  }
+    for (let i = 0, tries = 0; i < (small ? 40 : 95) * share && tries < 2500; tries++) {
+      const [x, z] = spot();
+      if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
+        i += 1;
+        const size = 0.45 + rng() * rng() * 1.1;
+        rocks(props, x, z, size, rng, STONES);
+        colliders.push({ x, z, r: size, loose: true });
+      }
+    }
+    const enough = flowers.length + (small ? 500 : 1700) * share;
+    for (let tries = 0; tries < 2600 && flowers.length < enough; tries++) {
+      const [x, z] = spot();
+      if (!free(x, z, 0.8)) {
+        continue;
+      }
+      const hex = petals[Math.floor(rng() * petals.length)];
+      for (let k = 0; k < 13; k++) {
+        const [fx, fz] = [x + (rng() - 0.5) * 3.4, z + (rng() - 0.5) * 2.6];
+        const [r, g, p] = terrain.sampleMask(fx, fz);
+        if (r + g + p < 0.1 && landHeight(fx, fz) > -0.05) {
+          flowers.push({ x: fx, z: fz, s: 0.85 + rng() * 0.7, hex });
+        }
+      }
+    }
+  };
+  plant(() => [-190 + rng() * 385, -160 + rng() * 212], small ? 170 : 360, 1);
+  plant(() => [-118 + rng() * 246, 74 + rng() * 164], small ? 70 : 150, 0.4);
   createFlowers(scene, materials.leaf, flowers);
 
   scene.add(b.build(materials, 44));
   createFoliage(scene, shared, clusters, rng, small);
   const moveLight = createLampPools(scene, shared, lamps);
   const boats = createBoats(scene, materials, signs, data.skills);
+  const sail = createJunks(scene, materials);
+  const guards = createGuards(scene, shared);
 
   return {
     mouth,
@@ -1258,7 +1285,10 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     moveLight,
     places,
     props,
-    update(time) {
+    ward: guards.touch,
+    update(time, dt) {
+      sail(time);
+      guards.update(time, dt);
       boats.forEach(({ group, phase, y, ry }) => {
         group.position.y = y + Math.sin(time * 1.1 + phase) * 0.07;
         group.rotation.set(
