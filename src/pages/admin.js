@@ -1541,7 +1541,9 @@ const AdminPage = ({ location }) => {
 
   return (
     <Layout location={location}>
-      <Helmet title="Admin CMS" />
+      <Helmet title="Admin CMS">
+        <meta name="robots" content="noindex" />
+      </Helmet>
 
       <StyledMainContainer>
         <StyledAdminPage>
