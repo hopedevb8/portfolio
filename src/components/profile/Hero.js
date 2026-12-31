@@ -72,6 +72,11 @@ const Section = styled.section`
     ${button};
   }
 
+  .ride {
+    ${button};
+    background: var(--yellow);
+  }
+
   .bike {
     width: min(100%, calc((100vh - 130px) * 0.85));
     min-width: min(100%, 420px);
@@ -128,6 +133,9 @@ const Hero = () => {
             </a>
             <Link className="cv" to="/cv/">
               View my CV
+            </Link>
+            <Link className="ride" to="/ride/">
+              Ride the bike in 3D
             </Link>
           </div>
         </div>
