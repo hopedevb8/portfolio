@@ -10,11 +10,17 @@ export const ALL = 1e5;
 
 export const REVEAL_VERT = 'varying vec3 vSeen;';
 export const REVEAL_FRAG = 'varying vec3 vSeen; uniform vec4 uReveal;';
-/** Goes after gl_FragColor is set, before it is converted for the screen. */
+/**
+ * Goes after gl_FragColor is set, before it is converted for the screen. A material that may throw
+ * points away keeps the card from skipping what is hidden behind others, so it is left out, with
+ * `OPEN` defined, once everything shows.
+ */
 export const REVEAL_CUT = `
+#ifndef OPEN
 float seen = distance(vSeen.xz, uReveal.xy);
 if (seen > uReveal.z) discard;
 gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.6, 0.86, 0.08), step(uReveal.z - uReveal.w, seen));
+#endif
 `;
 
 // Teaches three's own materials the same thing. The fog chunks are the ones that every

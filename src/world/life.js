@@ -39,6 +39,7 @@ const crowd = (scene, material, count, parts) => {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.userData.tint = name === 'tint';
+    mesh.userData.crowd = true;
     scene.add(mesh);
     return mesh;
   });

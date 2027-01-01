@@ -402,6 +402,7 @@ diffuseColor.rgb = col;`,
       if (g) {
         const part = new THREE.Mesh(g, material);
         part.receiveShadow = true;
+        part.renderOrder = 1; // after what stands on it, which hides a good deal of it
         mesh.add(part);
       }
     }
@@ -482,6 +483,7 @@ void main(){
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1300), material);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = WATER_Y;
+  mesh.renderOrder = 2;
   return { mesh, uniforms };
 };
 
@@ -489,21 +491,17 @@ void main(){
 export const createGrass = (terrain, shared, count, small) => {
   const SIZE = small ? 66 : 88;
   const rng = makeRng(7);
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0]), 3),
-  );
-  geometry.setAttribute(
-    'normal',
-    new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3),
-  );
-  const seeds = new Float32Array(count * 4);
-  for (let i = 0; i < seeds.length; i++) {
-    seeds[i] = rng();
+  const blade = {
+    position: new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0]), 3),
+    normal: new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3),
+  };
+  // Sown in square plots, so that those off the screen can be left out
+  const PLOTS = 7;
+  const plots = Array.from({ length: PLOTS * PLOTS }, () => []);
+  for (let i = 0; i < count; i++) {
+    const seed = [rng(), rng(), rng(), rng()];
+    plots[Math.floor(seed[0] * PLOTS) + Math.floor(seed[1] * PLOTS) * PLOTS].push(...seed);
   }
-  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
-  geometry.instanceCount = count;
 
   // The patch grows with the view, its blades wider to cover the same share of the ground
   const size = { value: SIZE };
@@ -583,11 +581,63 @@ tip = mix(tip, mix(vec3(0.45, 0.72, 0.1), vec3(0.95, 0.74, 0.16), smoothstep(0.3
 diffuseColor.rgb = mix(root, tip, vTip * vTip * 0.35 + vTip * 0.65) * (1.0 - cloudShade(vAt, uTime) * 0.24);`,
       );
   };
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  mesh.userData.spread = k => {
-    size.value = SIZE * k;
+  const group = new THREE.Group();
+  plots.forEach(seeds => {
+    const geometry = new THREE.InstancedBufferGeometry();
+    Object.entries(blade).forEach(([name, list]) => geometry.setAttribute(name, list));
+    geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seeds), 4));
+    geometry.instanceCount = seeds.length / 4;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  });
+  // A plot lies where its blades do: in the patch round the focus, wrapped about its edges
+  const ground = new Map(); // how high the land lies under a plot: its middle, and half its range
+  const lie = (x, z, half) => {
+    const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+    if (!ground.has(key)) {
+      if (ground.size > 400) {
+        ground.clear();
+      }
+      const heights = Array.from({ length: 9 }, (_, k) =>
+        landHeight(x + ((k % 3) - 1) * half, z + (Math.floor(k / 3) - 1) * half),
+      );
+      const [low, high] = [Math.min(...heights), Math.max(...heights)];
+      ground.set(key, [(low + high) / 2, (high - low) / 2]);
+    }
+    return ground.get(key);
   };
-  return mesh;
+  return {
+    group,
+    /** Covers more ground, for a camera further back. */
+    spread(k) {
+      size.value = SIZE * k;
+    },
+    thin(share) {
+      group.children.forEach(({ geometry: g }) => {
+        g.instanceCount = Math.round(g.instanceCount * share);
+      });
+    },
+    update(sees) {
+      const all = size.value;
+      const half = all / PLOTS / 2;
+      const { x: fx, y: fz } = shared.focus.value;
+      const near = (v, f) => {
+        const at = ((((v * all - f) % all) + all) % all) - all / 2;
+        // One that lies across the edge has its other half on the far side
+        return Math.abs(at) > all / 2 - half ? [f + at, f + at - Math.sign(at) * all] : [f + at];
+      };
+      group.children.forEach((mesh, i) => {
+        const xs = near(((i % PLOTS) + 0.5) / PLOTS, fx);
+        const zs = near((Math.floor(i / PLOTS) + 0.5) / PLOTS, fz);
+        mesh.visible = xs.some(x =>
+          zs.some(z => {
+            const [y, tall] = lie(x, z, half);
+            return sees(x, y, z, Math.hypot(half * 1.42, tall) + 2, 0);
+          }),
+        );
+      });
+    },
+  };
 };

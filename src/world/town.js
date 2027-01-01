@@ -1292,7 +1292,8 @@ export const createTown = async (scene, materials, signs, shared, terrain, data,
   await rest();
   createFlowers(scene, materials.leaf, flowers);
 
-  scene.add(await b.raise(materials, 44));
+  // A phone held upright sees a narrow strip, which smaller pieces fit more closely
+  scene.add(await b.raise(materials, small ? 24 : 44));
   await createFoliage(scene, shared, clusters, rng, small);
   await rest();
   const moveLight = createLampPools(scene, shared, lamps);

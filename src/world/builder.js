@@ -243,6 +243,9 @@ export class Builder {
       await rest();
       group.add(...part.build(materials).children);
     }
+    for (const mesh of group.children) {
+      mesh.userData.fixed = true; // see shown.js
+    }
     return group;
   }
 

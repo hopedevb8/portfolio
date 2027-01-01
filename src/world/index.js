@@ -31,6 +31,7 @@ import { built, due, rest } from './pace';
 import { createProps } from './props';
 import { createMachines } from './regions';
 import { ALL, reveal, teachReveal } from './reveal';
+import { createShown } from './shown';
 import { SignAtlas } from './signs';
 import { createGrass, createTerrain, createWater } from './terrain';
 import { createTown } from './town';
@@ -102,7 +103,7 @@ export const createWorld = async ({
   const water = createWater(terrain.heightMap, shared);
   scene.add(water.mesh);
   const grass = createGrass(terrain, shared, small ? 26000 : 105000, small);
-  scene.add(grass);
+  scene.add(grass.group);
   await rest();
 
   const materials = createMaterials(shared);
@@ -261,6 +262,8 @@ export const createWorld = async ({
   const held = {};
   let stick = null;
   let boostButton = false;
+  let ready = false;
+  let eager = false;
   let playing = false;
   let sound = true;
   let sinking = 0;
@@ -303,11 +306,16 @@ export const createWorld = async ({
 
   /** The first move: the rest of the world opens up around the bike. */
   const begin = () => {
+    if (!ready) {
+      eager = true; // asked for before the town was done, so it comes as soon as it is
+      return;
+    }
     if (playing) {
       return;
     }
     playing = true;
     distant.show();
+    unveil();
     if (sound) {
       audio.start();
     }
@@ -419,14 +427,15 @@ export const createWorld = async ({
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
 
-  let lens = small ? null : createLens(renderer);
+  const lens = small ? null : createLens(renderer);
   // As sharp as the screen, up to a point: on a very large one nobody sees the difference
   const MOST = small ? 1.6e6 : 4.4e6;
-  let ratio = Math.min(
+  const ratio = Math.min(
     window.devicePixelRatio || 1,
     2,
     Math.max(1, Math.sqrt(MOST / (canvas.clientWidth * canvas.clientHeight || 1))),
   );
+  const shown = createShown(camera, shared);
   const resize = () => {
     width = canvas.clientWidth || 1;
     height = canvas.clientHeight || 1;
@@ -707,25 +716,8 @@ export const createWorld = async ({
   let last = performance.now();
   let slow = 0;
   let counted = 0;
-  // What to give up first when frames come late, least missed first
-  const sharpness = value => () => {
-    ratio = Math.min(ratio, value);
-  };
-  const savings = [
-    sharpness(1.6),
-    sharpness(1.25),
-    () => {
-      grass.geometry.instanceCount = Math.round(grass.geometry.instanceCount * 0.55);
-    },
-    sharpness(1),
-    () => {
-      if (lens) {
-        lens.dispose();
-        lens = null;
-      }
-    },
-    sharpness(0.8),
-  ];
+  // What to give up when frames come late, least missed first
+  const savings = [() => grass.thin(0.6)];
 
   // While the bike waits on its patch nothing further off can be seen. Those parts stay out of
   // the picture, each sent to the graphics card in turn so that setting off goes smoothly.
@@ -784,7 +776,15 @@ export const createWorld = async ({
       Object.assign(this, { near: [], all: [], waiting: [], now: [] });
     },
   };
-  const draw = () => (lens ? lens.render(scene, camera) : renderer.render(scene, camera));
+  const draw = () => {
+    shown.update(playing ? null : { x: START.x, z: START.z, r: PATCH + 16 });
+    grass.update(shown.sees);
+    if (lens) {
+      lens.render(scene, camera);
+    } else {
+      renderer.render(scene, camera);
+    }
+  };
   const loop = now => {
     frame = requestAnimationFrame(loop);
     const raw = (now - last) / 1000;
@@ -798,21 +798,23 @@ export const createWorld = async ({
     }
     if (!playing) {
       distant.ready();
+    } else if (opened === 1 && twins.length) {
+      takeOver();
     }
     draw();
-    // Trade sharpness for smoothness on slower machines
-    if (playing && raw < 0.25) {
+    // The picture stays as sharp as it began, however slow the machine: other things give way
+    if (opened === 1 && raw < 0.25) {
       counted += 1;
       slow += raw;
       if (counted === 90) {
         const average = slow / counted;
         counted = 0;
         slow = 0;
-        if (average > 1 / 42) {
-          const [ease] = savings.splice(0, 1);
+        // A phone saving its battery shows 30 a second and is not slow
+        if (average > 1 / 28) {
+          const ease = savings.shift();
           if (ease) {
             ease();
-            resize();
           }
         }
       }
@@ -860,8 +862,8 @@ export const createWorld = async ({
     }
     film.dispose();
   };
-  const prepare = async () => {
-    renderer.debug.checkShaderErrors = window.location.hash === '#debug';
+  /** One model for every shader that the scene needs. */
+  const samples = () => {
     const seen = new Set();
     const models = [];
     scene.traverse(o => {
@@ -871,11 +873,51 @@ export const createWorld = async ({
         models.push(o);
       }
     });
+    return models;
+  };
+  const compile = model => {
+    renderer.setRenderTarget(lens ? lens.film : null);
+    renderer.compile(model, camera, scene);
+    renderer.setRenderTarget(null);
+  };
+  // Shaders that no longer ask how much of the world shows (see reveal.js). Twins of the materials
+  // have them built on the side; the real ones take them over in turn once everything shows.
+  let gone = false;
+  let twins = [];
+  const used = []; // kept, so that no shader is thrown away before its new owner has asked for it
+  const unveil = async () => {
+    const made = new Map();
+    for (const model of samples()) {
+      await rest();
+      if (gone) {
+        return;
+      }
+      const { material } = model;
+      if (!made.has(material)) {
+        const twin = material.clone();
+        twin.onBeforeCompile = material.onBeforeCompile;
+        twin.defines = { ...material.defines, OPEN: '' };
+        made.set(material, twin);
+      }
+      model.material = made.get(material);
+      compile(model);
+      model.material = material;
+    }
+    await built(renderer);
+    twins = Array.from(made);
+  };
+  const takeOver = () => {
+    const [material, twin] = twins.pop();
+    material.defines = twin.defines;
+    material.needsUpdate = true;
+    used.push(twin);
+  };
+  const prepare = async () => {
+    renderer.debug.checkShaderErrors = window.location.hash === '#debug';
+    const models = samples();
     for (const model of models) {
       await rest();
-      renderer.setRenderTarget(lens ? lens.film : null);
-      renderer.compile(model, camera, scene);
-      renderer.setRenderTarget(null);
+      compile(model);
     }
     await prepareShadows();
     if (lens) {
@@ -900,6 +942,7 @@ export const createWorld = async ({
   step(1 / 60); // puts the bike and everybody else in place, so it's clear who is near
   moveCamera(1);
   await rest();
+  await shown.learn(scene);
   await distant.hide();
   // The first picture once without its shadows, so the two don't come in one go
   renderer.shadowMap.autoUpdate = false;
@@ -909,6 +952,10 @@ export const createWorld = async ({
   await rest();
   last = performance.now();
   frame = requestAnimationFrame(loop);
+  ready = true;
+  if (eager) {
+    begin();
+  }
 
   return {
     places: town.places,
@@ -935,7 +982,7 @@ export const createWorld = async ({
     /** How far back the camera stays: 1 is the usual distance. */
     setView(value) {
       look.wantWide = value;
-      grass.userData.spread(value);
+      grass.spread(value);
       mood.spread(value);
     },
     /** Slides the view aside so an open panel doesn't cover the bike. */
@@ -1045,6 +1092,7 @@ export const createWorld = async ({
       moveCamera,
     },
     dispose() {
+      gone = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('keydown', onKey);

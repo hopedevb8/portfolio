@@ -299,7 +299,8 @@ export const createProps = async (scene, materials, list, letters, colliders, on
         const mesh = new THREE.InstancedMesh(b.geometry(name), materials[name], mine.length);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        mesh.frustumCulled = mine.length === 1;
+        mesh.frustumCulled = false;
+        mesh.userData.crowd = true;
         scene.add(mesh);
         return mesh;
       });
@@ -440,9 +441,6 @@ export const createProps = async (scene, materials, list, letters, colliders, on
       if (moved) {
         meshes.forEach(mesh => {
           mesh.instanceMatrix.needsUpdate = true;
-          if (mesh.frustumCulled) {
-            mesh.computeBoundingSphere();
-          }
         });
       }
     });

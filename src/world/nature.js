@@ -64,6 +64,7 @@ transformed.z += cos(uTime * 1.1 + ph + position.x * 2.0) * 0.05;`,
     );
   };
   const geometry = leafBall(rng, small ? 130 : 260);
+  // Gathered by where they stand, so that those in the picture come in as few runs as possible
   const CELL = 40;
   const cells = {};
   clusters.forEach(c => {
@@ -72,12 +73,13 @@ transformed.z += cos(uTime * 1.1 + ph + position.x * 2.0) * 0.05;`,
   });
   const o = new THREE.Object3D();
   const color = new THREE.Color();
+  const mesh = new THREE.InstancedMesh(geometry, material, clusters.length);
+  let i = 0;
   for (const list of Object.values(cells)) {
     if (due()) {
       await rest();
     }
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
-    list.forEach(({ x, y, z, r, hex, flat }, i) => {
+    list.forEach(({ x, y, z, r, hex, flat }) => {
       o.position.set(x, y, z);
       o.rotation.set(0, rng() * 6, 0);
       o.scale.set(r, r * (flat || 0.84), r);
@@ -85,12 +87,14 @@ transformed.z += cos(uTime * 1.1 + ph + position.x * 2.0) * 0.05;`,
       mesh.setMatrixAt(i, o.matrix);
       color.set(hex).offsetHSL((rng() - 0.5) * 0.025, 0, (rng() - 0.5) * 0.06);
       mesh.setColorAt(i, color.multiplyScalar(1.45)); // the leaf shading averages well below 1
+      i += 1;
     });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
   }
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  mesh.userData.crowd = true;
+  scene.add(mesh);
 };
 
 export const palm = (b, x, z, rng) => {
@@ -429,5 +433,6 @@ export const createFlowers = (scene, material, spots) => {
   });
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  mesh.userData.crowd = true;
   scene.add(mesh);
 };
