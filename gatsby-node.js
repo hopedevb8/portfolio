@@ -4,6 +4,7 @@
  * See: https://www.gatsbyjs.org/docs/node-apis/
  */
 
+const fs = require('fs');
 const path = require('path');
 
 // https://www.gatsbyjs.org/docs/node-apis/#onCreateWebpackConfig
@@ -44,4 +45,13 @@ exports.onCreateWebpackConfig = ({ stage, loaders, actions }) => {
       },
     },
   });
+};
+
+// Cloudflare Pages reads `_headers`. Files with a hash in their name never change, so browsers may
+// keep them; pages and the service worker are still checked on every visit.
+exports.onPostBuild = () => {
+  const forever = '  Cache-Control: public, max-age=31536000, immutable';
+  const hashed = fs.readdirSync('public').filter(name => /[-.][0-9a-f]{20}\.(js|css)$/.test(name));
+  const rules = ['static/*', ...hashed].map(name => `/${name}\n${forever}\n`);
+  fs.writeFileSync('public/_headers', rules.join(''));
 };

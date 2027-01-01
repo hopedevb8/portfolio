@@ -119,6 +119,21 @@ void main(){
 
   return {
     tint: finish.uniforms.uTint.value,
+    /** Where the town itself is drawn. What is drawn there needs its own version of each shader. */
+    film: main,
+    /** Has the graphics card get every pass ready ahead of time. */
+    compile() {
+      [
+        [corners, corner],
+        [bright, glowA],
+        [blur, glowB],
+        [finish, null],
+      ].forEach(([material, target]) => {
+        quad.material = material;
+        renderer.setRenderTarget(target);
+        renderer.compile(scene, flat);
+      });
+    },
     resize(width, height, ratio) {
       const w = Math.round(width * ratio);
       const h = Math.round(height * ratio);

@@ -24,7 +24,10 @@ const Section = styled.section`
 `;
 
 const NotFoundPage = () => (
-  <ProfileLayout title="Page not found">
+  <ProfileLayout
+    title="Page not found | Dinh Hop"
+    description="There is no page at this address."
+    hidden>
     <Section>
       <h1>No house at this address</h1>
       <p>The page may have moved, or the link is mistyped.</p>

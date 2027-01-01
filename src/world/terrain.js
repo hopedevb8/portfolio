@@ -34,28 +34,26 @@ import {
   heightGrid,
   RAIL_Z,
   landHeight,
+  raiseLand,
   terraceAt,
   toU,
   toV,
 } from './layout';
+import { due, rest } from './pace';
 import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { GLSL_NOISE, makeRng } from './util';
-
-const PX = 6; // mask pixels per world unit
-const MASK_W = WORLD_W * PX;
-const MASK_H = WORLD_D * PX;
 
 /**
  * Paints a top-down mask: R = road, G = rice paddy, B = pavement.
  * Edges are drawn as a soft ramp so the shader can threshold them and stay crisp at any zoom.
  */
-const paintMask = () => {
+const paintMask = async PX => {
+  const MASK_W = WORLD_W * PX;
+  const MASK_H = WORLD_D * PX;
   const canvas = document.createElement('canvas');
   canvas.width = MASK_W;
   canvas.height = MASK_H;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, MASK_W, MASK_H);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
   ctx.globalCompositeOperation = 'lighten';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -95,10 +93,17 @@ const paintMask = () => {
       ctx.fill();
     });
 
-  ROADS.forEach(({ w, pts }) =>
-    soft((grow, v) => {
-      ctx.strokeStyle = channel('r', v);
-      ctx.lineWidth = (w + grow) * PX;
+  // The canvas puts off its work until somebody looks, so look now and then
+  const settle = async () => {
+    ctx.getImageData(0, 0, 1, 1);
+    if (due()) {
+      await rest();
+    }
+  };
+  const road = async ({ w, pts }) => {
+    for (let step = 0; step <= STEPS; step++) {
+      ctx.strokeStyle = channel('r', step / STEPS);
+      ctx.lineWidth = (w + (0.5 - step / STEPS) * SOFT * 2) * PX;
       ctx.beginPath();
       pts.forEach(([x, z], i) => {
         if (i === 0) {
@@ -111,10 +116,20 @@ const paintMask = () => {
         }
       });
       ctx.stroke();
-    }),
-  );
-  PADDIES.forEach(p => rect('g', p.x, p.z, p.w, p.d));
-  [...LOTS, ...FILLERS].forEach(l => rect('b', l.x, l.front - 3, 9.4, 10.4, 0.4));
+      await settle();
+    }
+  };
+  for (const one of ROADS) {
+    await road(one);
+  }
+  for (const p of PADDIES) {
+    rect('g', p.x, p.z, p.w, p.d);
+    await settle();
+  }
+  for (const l of [...LOTS, ...FILLERS]) {
+    rect('b', l.x, l.front - 3, 9.4, 10.4, 0.4);
+    await settle();
+  }
   circle('b', START.x, START.z, 5.6);
   circle('b', CAFE.x, CAFE.z, 6);
   circle('b', DOCK.x, DOCK.z + 4, 3.6);
@@ -127,16 +142,19 @@ const paintMask = () => {
   circle('b', PAGODA.x, PAGODA.z, 8.4);
   circle('b', LIGHTHOUSE.x, LIGHTHOUSE.z, 4);
   circle('b', 151, 7, 6.5);
+  await settle();
   // Lawns between paths in front of the mausoleum
   for (let i = 0; i < 7; i++) {
     rect('b', MAUSOLEUM.x - 13.5 + i * 4.5, 103.4, 1.1, 8, 0.2);
   }
+  await settle();
   [100, 103.4].forEach(z => rect('b', MAUSOLEUM.x, z, 28, 1.1, 0.2));
   rect('b', MAUSOLEUM.x, 106.6, 30, 2.4, 0.3);
   rect('b', ONE_PILLAR.x, ONE_PILLAR.z + 10.2, 12, 5, 0.5);
   rect('b', LITERATURE.x, LITERATURE.z + 3.5, 13, 17, 0.5);
   circle('b', BAY.x, BAY.z, 9);
   rect('b', HUE.x, HUE.z + 6.5, 28, 15, 0.6);
+  await settle();
   rect('b', HOI_AN.x - 1, HOI_AN.z - 1, 42, 9, 0.5);
   rect('b', HOI_AN.x - 1, SOUTH_AVENUE + 3.6, 42, 3, 0.5);
   circle('b', MY_SON.x, MY_SON.z, 8.5);
@@ -152,6 +170,9 @@ const paintMask = () => {
   const small = terraces.getContext('2d');
   const image = small.createImageData(WORLD_W, WORLD_D);
   for (let j = 0; j < WORLD_D; j++) {
+    if (due()) {
+      await rest();
+    }
     for (let i = 0; i < WORLD_W; i++) {
       const o = (j * WORLD_W + i) * 4;
       const near =
@@ -161,8 +182,18 @@ const paintMask = () => {
     }
   }
   small.putImageData(image, 0, 0);
-  ctx.drawImage(terraces, 0, 0, MASK_W, MASK_H);
-  return { canvas, data: ctx.getImageData(0, 0, MASK_W, MASK_H).data };
+  // Just the corner with the mountain; the rest is black
+  const part = [116, 0, 94, 116];
+  ctx.drawImage(terraces, ...part, ...part.map(n => n * PX));
+  await settle();
+  const data = new Uint8Array(MASK_W * MASK_H * 4);
+  const ROWS = 128;
+  for (let y = 0; y < MASK_H; y += ROWS) {
+    const rows = Math.min(ROWS, MASK_H - y);
+    data.set(ctx.getImageData(0, y, MASK_W, rows).data, y * MASK_W * 4);
+    await rest();
+  }
+  return data;
 };
 
 /** World position to mask and height map coordinates, for the shaders. */
@@ -175,11 +206,17 @@ const CLOUDS = `float cloudShade(vec2 p, float t){
   return smoothstep(0.52, 0.72, c);
 }`;
 
-export const createTerrain = shared => {
-  const { canvas, data } = paintMask();
-  const mask = new THREE.CanvasTexture(canvas);
-  mask.flipY = false;
-  mask.colorSpace = THREE.NoColorSpace;
+export const createTerrain = async (shared, small) => {
+  await raiseLand();
+  const PX = small ? 4 : 6; // mask pixels per world unit
+  const MASK_W = WORLD_W * PX;
+  const MASK_H = WORLD_D * PX;
+  const data = await paintMask(PX);
+  const mask = new THREE.DataTexture(data, MASK_W, MASK_H);
+  mask.minFilter = THREE.LinearMipmapLinearFilter;
+  mask.magFilter = THREE.LinearFilter;
+  mask.generateMipmaps = true;
+  mask.needsUpdate = true;
   mask.anisotropy = 4;
 
   // The same heights on the GPU, for the water and the grass
@@ -187,6 +224,9 @@ export const createTerrain = shared => {
   const half = new Uint16Array(source.length);
   for (let i = 0; i < source.length; i++) {
     half[i] = THREE.DataUtils.toHalfFloat(source[i]);
+    if (i % 4096 === 0 && due()) {
+      await rest();
+    }
   }
   const heightMap = new THREE.DataTexture(
     half,
@@ -221,11 +261,16 @@ export const createTerrain = shared => {
     const n = new THREE.Vector3();
     let top = -Infinity;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const h = landHeight(x, z);
+      const h = landHeight(pos.getX(i), pos.getZ(i));
       top = Math.max(top, h);
       pos.setY(i, h);
+    }
+    if (top <= -2.5) {
+      return null; // nothing but deep water
+    }
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
       const e = 0.5;
       n.set(
         landHeight(x - e, z) - landHeight(x + e, z),
@@ -235,7 +280,7 @@ export const createTerrain = shared => {
       n.normalize().toArray(normal.array, i * 3);
     }
     g.computeBoundingSphere();
-    return top > -2.5 ? g : null;
+    return g;
   };
 
   const material = new THREE.MeshLambertMaterial();
@@ -351,6 +396,9 @@ diffuseColor.rgb = col;`,
   for (let j = 0; j < TILES_Z; j++) {
     for (let i = 0; i < TILES_X; i++) {
       const g = tile(WORLD_X0 + (i + 0.5) * tileW, WORLD_Z0 + (j + 0.5) * tileD);
+      if (due()) {
+        await rest();
+      }
       if (g) {
         const part = new THREE.Mesh(g, material);
         part.receiveShadow = true;

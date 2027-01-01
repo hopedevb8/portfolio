@@ -20,6 +20,7 @@ import {
   landHeight,
   riverZ,
 } from './layout';
+import { rest } from './pace';
 import { REVEAL_CUT, REVEAL_FRAG, REVEAL_VERT, reveal } from './reveal';
 import { angleDiff, clamp, damp, makeRng } from './util';
 
@@ -1200,15 +1201,22 @@ ${REVEAL_CUT}
 };
 
 /** Everybody and everything that moves on its own. */
-export const createLife = (scene, materials, shared, { small, on }) => {
+export const createLife = async (scene, materials, shared, { small, on }) => {
   const rng = makeRng(88);
   const traffic = createTraffic(scene, materials.solid, rng, small ? 11 : 25);
+  await rest();
   const people = createPeople(scene, materials.solid, rng, small ? 30 : 74);
+  await rest();
   const fowl = createFowl(scene, materials.solid, rng);
+  await rest();
   const wings = createWings(scene, shared, rng);
+  await rest();
   const air = createAir(scene, shared, small);
+  await rest();
   const lanterns = createLanterns(scene, materials, shared, rng);
+  await rest();
   const train = createTrain(scene, materials);
+  await rest();
   const lion = createLion(scene, materials);
   createMist(scene, shared);
   return {

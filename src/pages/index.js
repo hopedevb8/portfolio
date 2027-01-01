@@ -4,7 +4,7 @@ import '@fontsource/bungee/400.css';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
-import { Head } from '@components';
+import Head from '../components/head';
 import { PortfolioProvider } from '../context/portfolio';
 import ProfileStyle from '../components/profile/styles';
 import Ride from '../components/ride/Ride';
@@ -23,7 +23,7 @@ const IndexPage = () => {
 
   return (
     <PortfolioProvider>
-      <Head />
+      <Head description="Ride a motorbike through a small Vietnamese town in 3D and see the work of Dinh Hop, a frontend developer: Shopify stores, Next.js dashboards, React apps." />
       <ProfileStyle />
       <Ride />
     </PortfolioProvider>

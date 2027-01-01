@@ -11,6 +11,7 @@ import {
   SOUTH_AVENUE,
   WATER_Y,
 } from '../layout';
+import { rest } from '../pace';
 import { lampPost } from '../town';
 import { makeRng } from '../util';
 import { buildNorth } from './north';
@@ -18,10 +19,11 @@ import { buildSouth } from './south';
 import { createFlag, createNet } from './ward';
 
 /** The country in miniature, south of the town. Adds to the same lists the town does. */
-export const createVietnam = (b, ctx) => {
+export const createVietnam = async (b, ctx) => {
   const own = { ...ctx, rng: makeRng(1945) };
-  buildNorth(b, own);
-  buildSouth(b, own);
+  await buildNorth(b, own);
+  await rest();
+  await buildSouth(b, own);
   const { props, lamps } = ctx;
   [-66, -38, -13, 9, 40].forEach(x => lampPost(props, lamps, x, HANOI_ROAD - 3.6, 1));
   [84, 99].forEach(z => lampPost(props, lamps, LONG_BIEN.x - 4, z, 1));

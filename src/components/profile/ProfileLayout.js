@@ -6,7 +6,7 @@ import '@fontsource/bungee/400.css';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
-import { Head } from '@components';
+import Head from '../head';
 import { PortfolioProvider, usePortfolio } from '../../context/portfolio';
 import ProfileStyle, { wrap } from './styles';
 
@@ -160,9 +160,9 @@ const Footer = () => {
   );
 };
 
-const ProfileLayout = ({ title, description, children }) => (
+const ProfileLayout = ({ title, description, hidden, isProfile, children }) => (
   <PortfolioProvider>
-    <Head title={title} description={description} />
+    <Head title={title} description={description} hidden={hidden} isProfile={isProfile} />
     <ProfileStyle />
     <Skip href="#content">Skip to content</Skip>
     <Nav />
@@ -174,12 +174,16 @@ const ProfileLayout = ({ title, description, children }) => (
 ProfileLayout.propTypes = {
   title: PropTypes.string,
   description: PropTypes.string,
+  hidden: PropTypes.bool,
+  isProfile: PropTypes.bool,
   children: PropTypes.node.isRequired,
 };
 
 ProfileLayout.defaultProps = {
   title: null,
   description: null,
+  hidden: false,
+  isProfile: false,
 };
 
 export default ProfileLayout;

@@ -255,8 +255,8 @@ const CV = () => {
 // usePortfolio needs the provider that ProfileLayout sets up
 const CVPage = () => (
   <ProfileLayout
-    title="CV"
-    description="Experience, projects and skills of Dinh Hop, frontend developer.">
+    title="CV | Dinh Hop, Frontend Developer"
+    description="CV of Dinh Hop, frontend developer in Vietnam. Jobs, projects and skills on one page, with a PDF to download.">
     <CV />
   </ProfileLayout>
 );

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { shakes } from './builder';
 import { landHeight } from './layout';
+import { due, rest } from './pace';
 
 /** Leaves scattered over a ball, lit as if the ball were solid: soft from far, leafy up close. */
 const leafBall = (rng, count) => {
@@ -43,7 +44,7 @@ const leafBall = (rng, count) => {
   return g;
 };
 
-export const createFoliage = (scene, shared, clusters, rng, small) => {
+export const createFoliage = async (scene, shared, clusters, rng, small) => {
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true });
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = shared.time;
@@ -71,7 +72,10 @@ transformed.z += cos(uTime * 1.1 + ph + position.x * 2.0) * 0.05;`,
   });
   const o = new THREE.Object3D();
   const color = new THREE.Color();
-  Object.values(cells).forEach(list => {
+  for (const list of Object.values(cells)) {
+    if (due()) {
+      await rest();
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     list.forEach(({ x, y, z, r, hex, flat }, i) => {
       o.position.set(x, y, z);
@@ -86,7 +90,7 @@ transformed.z += cos(uTime * 1.1 + ph + position.x * 2.0) * 0.05;`,
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     scene.add(mesh);
-  });
+  }
 };
 
 export const palm = (b, x, z, rng) => {

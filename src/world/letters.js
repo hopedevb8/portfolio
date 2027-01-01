@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rest } from './pace';
 import { DISPLAY } from './signs';
 
 const SIZE = 150;
@@ -117,7 +118,8 @@ export const letterGeometries = async (text, height, depth) => {
   const cache = {};
   let x = 0;
   const letters = [];
-  [...text].forEach(char => {
+  for (const char of [...text]) {
+    await rest();
     const advance = ctx.measureText(char).width * scale;
     if (char.trim()) {
       if (!cache[char]) {
@@ -154,7 +156,7 @@ export const letterGeometries = async (text, height, depth) => {
       letters.push({ geometry: cache[char], x: x + advance / 2, half: [max.x, max.y, max.z] });
     }
     x += char.trim() ? advance + height * 0.07 : height * 0.45;
-  });
+  }
   letters.forEach(letter => (letter.x -= x / 2));
   return letters;
 };

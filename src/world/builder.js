@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { due, rest } from './pace';
 import {
   SURFACES,
   SURFACE_COLOR,
@@ -18,13 +19,23 @@ const quat = new THREE.Quaternion();
 const vec = new THREE.Vector3();
 const scl = new THREE.Vector3();
 
+const paints = new Map();
+/** A colour as the three numbers light is counted in, worked out once for each. */
+const paint = hex => {
+  if (!paints.has(hex)) {
+    paints.set(hex, color.set(hex).toArray());
+  }
+  return paints.get(hex);
+};
+
 /**
  * Collects coloured primitives and merges them, so a whole street is one draw call.
  * `glow` parts go to a second mesh whose colour lights up at night.
  */
 export class Builder {
   constructor() {
-    this.parts = { solid: [], glow: [], leaf: [] };
+    this.made = { solid: [], glow: [], leaf: [] };
+    this.orders = []; // parts asked for and not made yet
     this.stack = [new THREE.Matrix4()];
     this.skin = {};
     this.count = 0;
@@ -56,7 +67,21 @@ export class Builder {
     return this.stack[this.stack.length - 1];
   }
 
+  /** Asks for a part. `geometry` may be a function that makes one, so that the work comes later. */
   add(geometry, hex, x = 0, y = 0, z = 0, o = {}) {
+    const kind = o.kind || (o.glow ? 'glow' : 'solid');
+    const order = { geometry, hex, x, y, z, o, kind, top: this.top };
+    if (kind === 'solid') {
+      this.count += 1;
+      order.surface = SURFACES[o.surf || this.skin[hex]] || 0;
+      order.seed = (this.count * 37) % 251;
+    }
+    this.orders.push(order);
+    return this;
+  }
+
+  make({ geometry: source, hex, x, y, z, o, kind, top, surface, seed }) {
+    const geometry = typeof source === 'function' ? source() : source;
     let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     Object.keys(g.attributes).forEach(name => {
       if (name !== 'position' && name !== 'normal') {
@@ -73,33 +98,51 @@ export class Builder {
     const foot = o.ao === undefined ? (height > 1.4 ? 0.8 : 1) : o.ao;
     const p = g.attributes.position;
     const colors = new Float32Array(p.count * 3);
+    const [red, green, blue] = paint(hex);
     for (let i = 0; i < p.count; i++) {
       const t = height > 0 ? (p.getY(i) - min.y) / height : 1;
-      color.set(hex).multiplyScalar(foot + (1 - foot) * Math.min(1, t * 1.6));
-      color.toArray(colors, i * 3);
+      const light = foot + (1 - foot) * Math.min(1, t * 1.6);
+      colors[i * 3] = red * light;
+      colors[i * 3 + 1] = green * light;
+      colors[i * 3 + 2] = blue * light;
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     quat.setFromEuler(euler.set(o.rx || 0, o.ry || 0, o.rz || 0));
     const s = o.s || 1;
     const sizes = Array.isArray(s) ? s : [s, s, s];
     scl.set(...sizes);
-    const kind = o.kind || (o.glow ? 'glow' : 'solid');
     if (kind === 'solid') {
-      this.count += 1;
-      const surface = SURFACES[o.surf || this.skin[hex]] || 0;
-      g.setAttribute('aSurf', layOut(g, surface, o, sizes, (this.count * 37) % 251));
+      g.setAttribute('aSurf', layOut(g, surface, o, sizes, seed));
     }
     const m = new THREE.Matrix4().compose(vec.set(x, y, z), quat, scl);
-    g = g.applyMatrix4(this.top.clone().multiply(m));
-    this.parts[kind].push(g);
-    return this;
+    g = g.applyMatrix4(m.premultiply(top));
+    this.made[kind].push(g);
+  }
+
+  /** Every part so far, made. */
+  get parts() {
+    const { orders } = this;
+    this.orders = [];
+    orders.forEach(order => this.make(order));
+    return this.made;
+  }
+
+  /** Makes what was asked for without holding up the page. */
+  async bake() {
+    const { orders } = this;
+    this.orders = [];
+    for (let i = 0; i < orders.length; i++) {
+      this.make(orders[i]);
+      if (due()) {
+        await rest();
+      }
+    }
   }
 
   // For box, cyl and cone, y is the bottom; for ball and torus, the centre.
   box(hex, w, h, d, x = 0, y = 0, z = 0, o = {}) {
-    const g = o.round
-      ? new RoundedBoxGeometry(w, h, d, 2, o.round)
-      : new THREE.BoxGeometry(w, h, d);
+    const g = () =>
+      o.round ? new RoundedBoxGeometry(w, h, d, 2, o.round) : new THREE.BoxGeometry(w, h, d);
     if (o.rx || o.rz) {
       return this.add(g, hex, x, y, z, o); // tilted parts turn about their own centre
     }
@@ -108,7 +151,7 @@ export class Builder {
 
   cyl(hex, rTop, rBottom, h, x = 0, y = 0, z = 0, options = {}) {
     const o = { wrap: Math.max(rTop, rBottom), ...options };
-    const g = new THREE.CylinderGeometry(rTop, rBottom, h, o.seg || 14, 1, !!o.open);
+    const g = () => new THREE.CylinderGeometry(rTop, rBottom, h, o.seg || 14, 1, !!o.open);
     if (o.rx || o.rz) {
       return this.add(g, hex, x, y, z, o);
     }
@@ -116,12 +159,13 @@ export class Builder {
   }
 
   ball(hex, r, x = 0, y = 0, z = 0, o = {}) {
-    return this.add(new THREE.SphereGeometry(r, o.seg || 14, o.rings || 10), hex, x, y, z, o);
+    const g = () => new THREE.SphereGeometry(r, o.seg || 14, o.rings || 10);
+    return this.add(g, hex, x, y, z, o);
   }
 
   torus(hex, r, tube, x = 0, y = 0, z = 0, o = {}) {
     return this.add(
-      new THREE.TorusGeometry(r, tube, o.rings || 8, o.seg || 22, o.arc || Math.PI * 2),
+      () => new THREE.TorusGeometry(r, tube, o.rings || 8, o.seg || 22, o.arc || Math.PI * 2),
       hex,
       x,
       y,
@@ -131,9 +175,13 @@ export class Builder {
   }
 
   tube(hex, points, r, o = {}) {
-    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
     return this.add(
-      new THREE.TubeGeometry(curve, o.seg || points.length * 4, r, o.sides || 6),
+      () => {
+        const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+        const seg = o.seg || points.length * 4;
+        curve.arcLengthDivisions = Math.max(24, seg * 2); // 200 otherwise, for a blade of bamboo
+        return new THREE.TubeGeometry(curve, seg, r, o.sides || 6);
+      },
       hex,
       0,
       0,
@@ -152,15 +200,15 @@ export class Builder {
       points instanceof THREE.Shape
         ? points
         : new THREE.Shape(points.map(p => new THREE.Vector2(...p)));
-    const g = new THREE.ExtrudeGeometry(shape, {
-      depth,
-      bevelEnabled: !!o.bevel,
-      bevelSize: o.bevel || 0,
-      bevelThickness: o.bevel || 0,
-      bevelSegments: 2,
-      curveSegments: 14,
-    });
-    g.translate(0, 0, -depth / 2);
+    const g = () =>
+      new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: !!o.bevel,
+        bevelSize: o.bevel || 0,
+        bevelThickness: o.bevel || 0,
+        bevelSegments: 2,
+        curveSegments: 14,
+      }).translate(0, 0, -depth / 2);
     return this.add(g, hex, x, y, z, o);
   }
 
@@ -169,28 +217,38 @@ export class Builder {
     return list.length ? mergeGeometries(list, false) : null;
   }
 
-  /** Everything added so far as a group with one mesh per material. */
-  build(materials, cell = 0) {
+  /** The same as `build` for something as big as a town, taking its time over it. */
+  async raise(materials, cell) {
+    await this.bake();
     const group = new THREE.Group();
-    if (cell) {
-      // Cut into squares of the map, so the camera and the sun skip what they can't see
-      const cells = new Map();
-      Object.keys(this.parts).forEach(kind =>
-        this.parts[kind].forEach(g => {
-          g.computeBoundingBox();
-          const { min, max } = g.boundingBox;
-          const key = `${Math.floor((min.x + max.x) / 2 / cell)},${Math.floor(
-            (min.z + max.z) / 2 / cell,
-          )}`;
-          if (!cells.has(key)) {
-            cells.set(key, new Builder());
-          }
-          cells.get(key).parts[kind].push(g);
-        }),
-      );
-      cells.forEach(part => group.add(...part.build(materials).children));
-      return group;
+    // Cut into squares of the map, so the camera and the sun skip what they can't see
+    const cells = new Map();
+    for (const kind of Object.keys(this.made)) {
+      for (const g of this.made[kind]) {
+        if (due()) {
+          await rest();
+        }
+        g.computeBoundingBox();
+        const { min, max } = g.boundingBox;
+        const key = `${Math.floor((min.x + max.x) / 2 / cell)},${Math.floor(
+          (min.z + max.z) / 2 / cell,
+        )}`;
+        if (!cells.has(key)) {
+          cells.set(key, new Builder());
+        }
+        cells.get(key).made[kind].push(g);
+      }
     }
+    for (const part of Array.from(cells.values())) {
+      await rest();
+      group.add(...part.build(materials).children);
+    }
+    return group;
+  }
+
+  /** Everything added so far as a group with one mesh per material. */
+  build(materials) {
+    const group = new THREE.Group();
     ['solid', 'glow', 'leaf'].forEach(kind => {
       const g = this.geometry(kind);
       if (g) {

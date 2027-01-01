@@ -27,6 +27,7 @@ import { createLens } from './lens';
 import { letterGeometries } from './letters';
 import { createLife } from './life';
 import { createMood, skyInVietnam } from './mood';
+import { built, due, rest } from './pace';
 import { createProps } from './props';
 import { createMachines } from './regions';
 import { ALL, reveal, teachReveal } from './reveal';
@@ -57,11 +58,12 @@ const KEYS = {
 
 /**
  * Starts the town on a canvas.
- * `data` is { name, role, projects, jobs, skills }; `on` receives what happens in the world.
+ * `getData` promises { name, role, projects, jobs, skills }; it is asked once the land is there.
+ * `on` receives what happens in the world.
  */
 export const createWorld = async ({
   canvas,
-  data,
+  getData,
   delivered = [],
   treats = [],
   small,
@@ -94,20 +96,22 @@ export const createWorld = async ({
     cameraRight: { value: new THREE.Vector2(1, 0) },
   };
 
-  const terrain = createTerrain(shared);
+  await rest();
+  const terrain = await createTerrain(shared, small);
   scene.add(terrain.mesh);
   const water = createWater(terrain.heightMap, shared);
   scene.add(water.mesh);
   const grass = createGrass(terrain, shared, small ? 26000 : 105000, small);
   scene.add(grass);
+  await rest();
 
   const materials = createMaterials(shared);
   const signs = new SignAtlas(small ? 1 : 1.4);
-  const town = createTown(scene, materials, signs, shared, terrain, data, small);
-  const [fixedSigns, letters] = await Promise.all([
-    signs.build(shared),
-    letterGeometries(data.name.toUpperCase(), 2.3, 1.1),
-  ]);
+  const data = await getData();
+  await rest();
+  const town = await createTown(scene, materials, signs, shared, terrain, data, small);
+  const fixedSigns = await signs.build(shared);
+  const letters = await letterGeometries(data.name.toUpperCase(), 2.3, 1.1);
   letters.forEach(letter => (letter.z = 44.2));
   fixedSigns.forEach(g => {
     const mesh = new THREE.Mesh(g, signs.material);
@@ -115,13 +119,17 @@ export const createWorld = async ({
     scene.add(mesh);
   });
 
+  await rest();
   const mood = createMood(scene, water, shared, small ? 2048 : 4096);
   let sky = skyInVietnam();
   mood.set(sky, true);
+  await rest();
   const audio = createAudio();
   const fx = createFx(scene);
-  const bike = createBike(scene, renderer, materials, town.colliders);
-  const props = createProps(scene, materials, town.props, letters, town.colliders, {
+  await rest();
+  const bike = await createBike(scene, renderer, materials, town.colliders);
+  await rest();
+  const props = await createProps(scene, materials, town.props, letters, town.colliders, {
     hit: (power, kind, mass) => {
       if (power <= 1) {
         return;
@@ -145,8 +153,10 @@ export const createWorld = async ({
     light: town.moveLight,
   });
 
-  const machines = createMachines(scene, materials);
-  const life = createLife(scene, materials, shared, {
+  await rest();
+  const machines = await createMachines(scene, materials);
+  await rest();
+  const life = await createLife(scene, materials, shared, {
     small,
     on: {
       honk: () => audio.beep(),
@@ -157,12 +167,14 @@ export const createWorld = async ({
   // Other riders push back. Added after the props, which only need to know about what stands still.
   const others = life.traffic.map(() => ({ x: 0, z: 0, r: 0.6, h: 0 }));
   town.colliders.push(...others);
+  await rest();
   const found = new Set(treats);
   const food = createTreats(scene, materials, found, (x, y, z) => {
     fx.confetti(x, y, z);
     audio.munch();
     on.treat([...found], TREAT_COUNT);
   });
+  await rest();
   const race = createRace(scene, materials, {
     onTick: state => on.race(state),
     onPass: () => audio.munch(),
@@ -177,11 +189,13 @@ export const createWorld = async ({
   flame.position.set(town.mouth.x + 4, town.mouth.y + 1, town.mouth.z + 1.5);
   scene.add(flame);
 
-  const done = new Set(delivered);
   const projects = data.projects.slice(0, 12);
+  const done = new Set(delivered.filter(key => projects.some(p => p.key === key)));
   const remaining = () => projects.map((p, i) => i).filter(i => !done.has(projects[i].key));
   const reload = () => bike.setParcels(remaining());
+  await rest();
   reload();
+  await rest();
 
   let quiver = null;
   bike.events.hit = (power, what) => {
@@ -293,6 +307,7 @@ export const createWorld = async ({
       return;
     }
     playing = true;
+    distant.show();
     if (sound) {
       audio.start();
     }
@@ -627,7 +642,9 @@ export const createWorld = async ({
         paddy > 0.6 ? '#cfeee6' : road > 0.5 ? (country ? '#d98a50' : '#aab4c6') : '#a9c95f',
       );
     }
-    props.update(dt, bike);
+    if (playing) {
+      props.update(dt, bike); // nothing out there moves until somebody rides into it
+    }
     updateQuiver(dt);
     const time = shared.time.value;
     town.update(time, dt);
@@ -709,6 +726,64 @@ export const createWorld = async ({
     },
     sharpness(0.8),
   ];
+
+  // While the bike waits on its patch nothing further off can be seen. Those parts stay out of
+  // the picture, each sent to the graphics card in turn so that setting off goes smoothly.
+  const distant = {
+    near: [], // parts that show on the patch, or cast a shadow on it
+    waiting: [],
+    all: [],
+    now: [],
+    async hide() {
+      const models = [];
+      scene.updateMatrixWorld();
+      scene.traverse(o => {
+        if (o.isMesh && o.visible && o.frustumCulled && !(o.isInstancedMesh && !o.boundingSphere)) {
+          models.push(o);
+        }
+      });
+      const at = new THREE.Vector3();
+      for (const o of models) {
+        if (!o.isInstancedMesh && !o.geometry.boundingSphere) {
+          o.geometry.computeBoundingSphere();
+        }
+        const ball = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere;
+        at.copy(ball.center).applyMatrix4(o.matrixWorld);
+        const gap = Math.hypot(at.x - START.x, at.z - START.z) - ball.radius;
+        (gap > PATCH + 16 ? this.all : this.near).push(o);
+        o.visible = false;
+        if (due()) {
+          await rest();
+        }
+      }
+      this.waiting = [...this.all];
+    },
+    ready() {
+      this.now.forEach(o => {
+        o.visible = false;
+        o.frustumCulled = true;
+      });
+      this.now = [];
+      let room = 12000; // corners in one frame
+      while (this.near.length && room > 0) {
+        const o = this.near.pop();
+        room -= o.geometry.attributes.position.count;
+        o.visible = true;
+      }
+      while (this.waiting.length && room > 0) {
+        const o = this.waiting.pop();
+        room -= o.geometry.attributes.position.count;
+        o.visible = true;
+        o.frustumCulled = false;
+        this.now.push(o);
+      }
+    },
+    show() {
+      [...this.near, ...this.all].forEach(o => (o.visible = true));
+      this.now.forEach(o => (o.frustumCulled = true));
+      Object.assign(this, { near: [], all: [], waiting: [], now: [] });
+    },
+  };
   const draw = () => (lens ? lens.render(scene, camera) : renderer.render(scene, camera));
   const loop = now => {
     frame = requestAnimationFrame(loop);
@@ -720,6 +795,9 @@ export const createWorld = async ({
     mood.update(dt, focus, distance);
     if (lens) {
       lens.tint.copy(mood.now.tint);
+    }
+    if (!playing) {
+      distant.ready();
     }
     draw();
     // Trade sharpness for smoothness on slower machines
@@ -740,6 +818,77 @@ export const createWorld = async ({
       }
     }
   };
+
+  // The card builds its shaders on the side. Asking about one before it's done would hold up the
+  // page, so start them all, then look in until they are.
+  // Shadows are drawn with materials of their own, which `compile` doesn't look at
+  const prepareShadows = async () => {
+    const { BackSide, DoubleSide, FrontSide } = THREE;
+    const seen = new Set();
+    const pairs = [];
+    scene.traverse(o => {
+      if (!o.castShadow || !o.material) {
+        return;
+      }
+      const own = o.customDepthMaterial;
+      const side = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide }[
+        o.material.side
+      ];
+      const id = `${own ? own.uuid : ''}${side}${!!o.isInstancedMesh}${!!o.instanceColor}`;
+      if (!seen.has(id)) {
+        seen.add(id);
+        pairs.push([
+          o,
+          own || new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
+          side,
+        ]);
+      }
+    });
+    const film = new THREE.WebGLRenderTarget(4, 4);
+    const { fog } = scene;
+    for (const [model, material, side] of pairs) {
+      await rest();
+      const usual = model.material;
+      material.side = side;
+      model.material = material;
+      scene.fog = null;
+      renderer.setRenderTarget(film);
+      renderer.compile(model, camera, scene);
+      renderer.setRenderTarget(null);
+      scene.fog = fog;
+      model.material = usual;
+    }
+    film.dispose();
+  };
+  const prepare = async () => {
+    renderer.debug.checkShaderErrors = window.location.hash === '#debug';
+    const seen = new Set();
+    const models = [];
+    scene.traverse(o => {
+      const id = o.material && `${o.material.uuid}${!!o.isInstancedMesh}${!!o.instanceColor}`;
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        models.push(o);
+      }
+    });
+    for (const model of models) {
+      await rest();
+      renderer.setRenderTarget(lens ? lens.film : null);
+      renderer.compile(model, camera, scene);
+      renderer.setRenderTarget(null);
+    }
+    await prepareShadows();
+    if (lens) {
+      await rest();
+      lens.compile();
+    }
+    // The large pictures go over one at a time as well
+    for (const texture of [terrain.mask, terrain.heightMap, signs.material.map]) {
+      await rest();
+      renderer.initTexture(texture);
+    }
+    await built(renderer);
+  };
   const onVisible = () => {
     audio.pause(document.hidden);
     last = performance.now();
@@ -747,7 +896,18 @@ export const createWorld = async ({
   document.addEventListener('visibilitychange', onVisible);
   moveCamera(1);
   mood.update(1, focus, distance);
-  renderer.compile(scene, camera);
+  await prepare();
+  step(1 / 60); // puts the bike and everybody else in place, so it's clear who is near
+  moveCamera(1);
+  await rest();
+  await distant.hide();
+  // The first picture once without its shadows, so the two don't come in one go
+  renderer.shadowMap.autoUpdate = false;
+  await rest();
+  draw();
+  renderer.shadowMap.autoUpdate = true;
+  await rest();
+  last = performance.now();
   frame = requestAnimationFrame(loop);
 
   return {

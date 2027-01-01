@@ -2,6 +2,7 @@
  * The map. Everything that needs to agree on where things are reads from here:
  * +x is east, +z is south (towards the camera), y is up, ground level is 0.
  */
+import { due, rest } from './pace';
 import { clamp, smoothstep } from './util';
 
 export const WORLD_W = 410;
@@ -403,6 +404,23 @@ const shape = (x, z) => {
 export const GRID_W = WORLD_W * 2;
 export const GRID_D = WORLD_D * 2;
 let grid = null;
+/** Shapes all the land ahead of time, a few rows at a go. */
+export const raiseLand = async () => {
+  if (grid) {
+    return;
+  }
+  const rows = new Float32Array(GRID_W * GRID_D);
+  for (let j = 0; j < GRID_D; j++) {
+    for (let i = 0; i < GRID_W; i++) {
+      rows[j * GRID_W + i] = shape(WORLD_X0 + (i + 0.5) / 2, WORLD_Z0 + (j + 0.5) / 2);
+    }
+    if (due()) {
+      await rest();
+    }
+  }
+  grid = rows;
+};
+
 export const heightGrid = () => {
   if (!grid) {
     grid = new Float32Array(GRID_W * GRID_D);

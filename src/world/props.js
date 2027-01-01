@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { Builder } from './builder';
 import { PITCH, WATER_Y, landHeight } from './layout';
 import { LOOSE_KINDS } from './loose';
+import { due, rest } from './pace';
 import { clamp } from './util';
 
 const LAND = 1;
@@ -137,7 +138,7 @@ const KINDS = {
 };
 
 /** Loose things that can be knocked about. Instanced for drawing, cannon-es for motion. */
-export const createProps = (scene, materials, list, letters, colliders, on) => {
+export const createProps = async (scene, materials, list, letters, colliders, on) => {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) });
   world.allowSleep = true;
   world.solver.iterations = 8;
@@ -235,7 +236,10 @@ export const createProps = (scene, materials, list, letters, colliders, on) => {
     }
     return wet;
   };
-  colliders.forEach(c => {
+  for (const c of colliders) {
+    if (due()) {
+      await rest();
+    }
     const foot = Math.max(0, landHeight(c.x, c.z));
     const h = clamp((c.h || 50) - foot, 0.2, 6) / 2;
     const body = new CANNON.Body({
@@ -250,7 +254,7 @@ export const createProps = (scene, materials, list, letters, colliders, on) => {
     );
     body.position.set(c.x, foot + h, c.z);
     world.addBody(body);
-  });
+  }
 
   const rider = new CANNON.Body({
     mass: 0,
@@ -276,95 +280,97 @@ export const createProps = (scene, materials, list, letters, colliders, on) => {
     list.push({ kind: `letter${i}`, x: letter.x, z: letter.z });
   });
   let shove = 1;
-  const groups = Object.keys(kinds)
-    .map(kind => {
-      const mine = list.filter(item => item.kind === kind);
-      if (!mine.length) {
-        return null;
+  const groups = [];
+  for (const kind of Object.keys(kinds)) {
+    const mine = list.filter(item => item.kind === kind);
+    if (!mine.length) {
+      continue;
+    }
+    if (due()) {
+      await rest();
+    }
+    const def = kinds[kind];
+    const fromFoot = !!(def.parts || def.round);
+    const b = new Builder();
+    b.at(0, fromFoot ? -def.y : 0, 0, 0, () => def.build(b));
+    const meshes = ['solid', 'glow']
+      .filter(name => b.parts[name].length)
+      .map(name => {
+        const mesh = new THREE.InstancedMesh(b.geometry(name), materials[name], mine.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = mine.length === 1;
+        scene.add(mesh);
+        return mesh;
+      });
+    const bodies = mine.map((item, i) => {
+      const s = item.s || 1;
+      const mass = def.mass * s * s;
+      const body = new CANNON.Body({
+        mass,
+        collisionFilterGroup: THING,
+        linearDamping: kind === 'ball' ? 0.25 : 0.12,
+        angularDamping: kind === 'ball' ? 0.25 : fromFoot ? 0.35 : 0.2,
+        sleepSpeedLimit: 0.25,
+        sleepTimeLimit: 0.5,
+      });
+      if (def.parts) {
+        def.parts.forEach(([hx, hy, hz, x, y, z]) =>
+          body.addShape(
+            new CANNON.Box(new CANNON.Vec3(hx * s, hy * s, hz * s)),
+            new CANNON.Vec3(x * s, (y - def.y) * s, z * s),
+          ),
+        );
+      } else {
+        body.addShape(def.round ? new CANNON.Sphere(def.round) : def.shape());
       }
-      const def = kinds[kind];
-      const fromFoot = !!(def.parts || def.round);
-      const b = new Builder();
-      b.at(0, fromFoot ? -def.y : 0, 0, 0, () => def.build(b));
-      const meshes = ['solid', 'glow']
-        .filter(name => b.parts[name].length)
-        .map(name => {
-          const mesh = new THREE.InstancedMesh(b.geometry(name), materials[name], mine.length);
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          mesh.frustumCulled = mine.length === 1;
-          scene.add(mesh);
-          return mesh;
-        });
-      const bodies = mine.map((item, i) => {
-        const s = item.s || 1;
-        const mass = def.mass * s * s;
-        const body = new CANNON.Body({
-          mass,
-          collisionFilterGroup: THING,
-          linearDamping: kind === 'ball' ? 0.25 : 0.12,
-          angularDamping: kind === 'ball' ? 0.25 : fromFoot ? 0.35 : 0.2,
-          sleepSpeedLimit: 0.25,
-          sleepTimeLimit: 0.5,
-        });
-        if (def.parts) {
-          def.parts.forEach(([hx, hy, hz, x, y, z]) =>
-            body.addShape(
-              new CANNON.Box(new CANNON.Vec3(hx * s, hy * s, hz * s)),
-              new CANNON.Vec3(x * s, (y - def.y) * s, z * s),
-            ),
-          );
-        } else {
-          body.addShape(def.round ? new CANNON.Sphere(def.round) : def.shape());
-        }
-        const land = landHeight(item.x, item.z);
-        body.tilted = land > -0.7 && Math.abs(land) > 0.02;
-        const foot = body.tilted ? land : 0;
-        body.position.set(item.x, foot + def.y * s + (item.y || 0), item.z);
-        body.item = item;
-        body.scale = s;
-        body.weighty = mass >= 1.4 && fromFoot;
-        body.home = { position: body.position.clone(), quaternion: null };
-        body.quaternion.setFromEuler(0, item.ry || 0, 0);
-        body.home.quaternion = body.quaternion.clone();
-        body.addEventListener('collide', e => {
-          const power = Math.abs(e.contact.getImpactVelocityAlongNormal());
-          if (e.body === rider) {
-            // Shoving something heavy costs speed: both leave at the speed they'd share
-            if (power > 1 && !(body.shoved > 0)) {
-              shove *= BIKE_MASS / (BIKE_MASS + mass);
-              body.shoved = 0.4;
-              if (body.weighty) {
-                // Hit low down, it tips away from the bike; the harder the hit the further it goes
-                const dx = body.position.x - rider.position.x;
-                const dz = body.position.z - rider.position.z;
-                const tip = (Math.min(power, 22) * 0.3) / (Math.hypot(dx, dz) || 1);
-                body.angularVelocity.x += dz * tip;
-                body.angularVelocity.z -= dx * tip;
-              }
+      const land = landHeight(item.x, item.z);
+      body.tilted = land > -0.7 && Math.abs(land) > 0.02;
+      const foot = body.tilted ? land : 0;
+      body.position.set(item.x, foot + def.y * s + (item.y || 0), item.z);
+      body.item = item;
+      body.scale = s;
+      body.weighty = mass >= 1.4 && fromFoot;
+      body.home = { position: body.position.clone(), quaternion: null };
+      body.quaternion.setFromEuler(0, item.ry || 0, 0);
+      body.home.quaternion = body.quaternion.clone();
+      body.addEventListener('collide', e => {
+        const power = Math.abs(e.contact.getImpactVelocityAlongNormal());
+        if (e.body === rider) {
+          // Shoving something heavy costs speed: both leave at the speed they'd share
+          if (power > 1 && !(body.shoved > 0)) {
+            shove *= BIKE_MASS / (BIKE_MASS + mass);
+            body.shoved = 0.4;
+            if (body.weighty) {
+              // Hit low down, it tips away from the bike; the harder the hit the further it goes
+              const dx = body.position.x - rider.position.x;
+              const dz = body.position.z - rider.position.z;
+              const tip = (Math.min(power, 22) * 0.3) / (Math.hypot(dx, dz) || 1);
+              body.angularVelocity.x += dz * tip;
+              body.angularVelocity.z -= dx * tip;
             }
           }
-          if (e.body === rider || kind === 'pin') {
-            on.hit(power, kind, mass);
-          } else if (body.weighty && e.body.mass === 0 && power > 3) {
-            on.fall(power, body.position, mass);
-          }
-        });
-        body.sleep();
-        world.addBody(body);
-        meshes[0].setColorAt(i, new THREE.Color(item.color || '#ffffff'));
-        if (item.group) {
-          // Lettering that belongs to it, placed from the foot up
-          body.board = new THREE.Group();
-          item.group.position.y = -def.y;
-          body.board.add(item.group);
-          scene.add(body.board);
         }
-        return body;
+        if (e.body === rider || kind === 'pin') {
+          on.hit(power, kind, mass);
+        } else if (body.weighty && e.body.mass === 0 && power > 3) {
+          on.fall(power, body.position, mass);
+        }
       });
-      return { meshes, bodies, kind, fromFoot };
-    })
-    .filter(Boolean);
+      body.sleep();
+      world.addBody(body);
+      meshes[0].setColorAt(i, new THREE.Color(item.color || '#ffffff'));
+      if (item.group) {
+        // Lettering that belongs to it, placed from the foot up
+        body.board = new THREE.Group();
+        item.group.position.y = -def.y;
+        body.board.add(item.group);
+        scene.add(body.board);
+      }
+      return body;
+    });
+    groups.push({ meshes, bodies, kind, fromFoot });
+  }
 
   // cannon-es measures a body when it is made, which is before it was put in its place
   world.bodies.forEach(body => (body.aabbNeedsUpdate = true));

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Builder } from './builder';
 import { groundHeight } from './layout';
+import { built, rest } from './pace';
 import { angleDiff, clamp, damp, lerp } from './util';
 
 const SCALE = 1.45;
@@ -271,7 +272,7 @@ export const parcelMesh = (index, materials) => {
   return b.build(materials);
 };
 
-export const createBike = (scene, renderer, materials, colliders) => {
+export const createBike = async (scene, renderer, materials, colliders) => {
   const root = new THREE.Group();
   const tilt = new THREE.Group(); // leans about the tyres
   const model = new THREE.Group();
@@ -280,8 +281,29 @@ export const createBike = (scene, renderer, materials, colliders) => {
   tilt.add(model);
   // Paint and chrome, so the bike shines where everything around it is matt
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+  const studio = new RoomEnvironment();
+  // Its shaders first, for the kind of picture they will be drawn on
+  const plate = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const { toneMapping } = renderer;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setRenderTarget(plate);
+  renderer.compile(studio, new THREE.PerspectiveCamera());
+  // The generator has two more of its own, which it would otherwise build and wait for in one go
+  const backdrop = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false }),
+  );
+  renderer.compile(backdrop, new THREE.PerspectiveCamera());
+  pmrem._setSize(256);
+  pmrem._allocateTargets().dispose();
+  pmrem._compileMaterial(pmrem._blurMaterial);
+  renderer.setRenderTarget(null);
+  renderer.toneMapping = toneMapping;
+  await built(renderer);
+  const room = pmrem.fromScene(studio, 0.03).texture;
+  plate.dispose();
   pmrem.dispose();
+  await rest();
   const gloss = {
     ...materials,
     solid: new THREE.MeshStandardMaterial({
@@ -292,6 +314,7 @@ export const createBike = (scene, renderer, materials, colliders) => {
     }),
   };
   model.add(buildFrame(gloss));
+  await rest();
 
   const front = new THREE.Group();
   const PIVOT = Z(150);
@@ -299,7 +322,9 @@ export const createBike = (scene, renderer, materials, colliders) => {
   const frontBody = buildFront(gloss);
   frontBody.position.z = -PIVOT;
   front.add(frontBody);
+  await rest();
   const wheels = [wheel(gloss), wheel(gloss)];
+  await rest();
   wheels[0].position.set(0, 0.239, Z(128) - PIVOT);
   front.add(wheels[0]);
   wheels[1].position.set(0, 0.239, Z(404));

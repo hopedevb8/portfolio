@@ -16,6 +16,7 @@ import {
 } from './layout';
 import { lounger, table, umbrella } from './loose';
 import { karst } from './nature';
+import { rest } from './pace';
 import { awning, buildBuffalo, lampPost, tiledRoof } from './town';
 
 const WOOD = '#9a6a3c';
@@ -694,7 +695,7 @@ export const createRegions = (b, ctx) => {
 };
 
 /** Parts of the new places that turn, swing or slide. */
-export const createMachines = (scene, materials) => {
+export const createMachines = async (scene, materials) => {
   const updates = [];
   const make = (fn, x = 0, y = 0, z = 0) => {
     const b = new Builder();
@@ -727,6 +728,7 @@ export const createMachines = (scene, materials) => {
     wy,
     wz,
   );
+  await rest();
   const wheel = make(
     b => {
       b.cyl('#cf3a24', 0.5, 0.5, 2.3, 0, 0, 0, { rx: Math.PI / 2 });
@@ -754,6 +756,7 @@ export const createMachines = (scene, materials) => {
     wy,
     wz,
   );
+  await rest();
   const cabins = Array.from({ length: 12 }, (_, i) =>
     make(b => {
       const hex = ['#e2452f', '#fbbc2a', '#2aa07f', '#2f73d0'][i % 4];
@@ -775,6 +778,7 @@ export const createMachines = (scene, materials) => {
 
   // Roundabout, with buffalo instead of horses
   const [cx, cz] = [FAIR.x + 9.5, FAIR.z - 7];
+  await rest();
   const round = make(
     b => {
       b.cyl('#fff3dc', 3.7, 3.8, 0.35, 0, 0, 0, { seg: 28 });
@@ -802,6 +806,7 @@ export const createMachines = (scene, materials) => {
     0,
     cz,
   );
+  await rest();
   const mounts = Array.from({ length: 6 }, (_, i) =>
     make(b => {
       const hex = ['#5b5560', '#fbbc2a', '#5be2d4', '#ff8fb4', '#5b5560', '#8dba3f'][i];
@@ -865,6 +870,7 @@ export const createMachines = (scene, materials) => {
       );
     });
   });
+  await rest();
   const cars = Array.from({ length: 6 }, (_, i) =>
     make(b => {
       const hex = ['#e2452f', '#fbbc2a', '#2f73d0'][i % 3];
@@ -888,6 +894,7 @@ export const createMachines = (scene, materials) => {
   });
 
   // Pagoda bell
+  await rest();
   const bell = make(
     b => {
       b.cyl('#8a6a2c', 0.3, 0.52, 0.95, 0, -1.1, 0, { ao: 0.8 });
@@ -905,6 +912,7 @@ export const createMachines = (scene, materials) => {
   });
 
   // Flags
+  await rest();
   const flag = make(
     b => {
       b.box('#d8251d', 2, 1.3, 0.05, 1, -0.65, 0, { ao: 1 });

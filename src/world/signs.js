@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { due, rest } from './pace';
 
 const ATLAS_W = 4096;
 const PX = 84; // atlas pixels per world unit
@@ -7,7 +8,10 @@ export const DISPLAY = '"Bungee", sans-serif';
 export const TEXT = '"Be Vietnam Pro", sans-serif';
 
 const fit = (ctx, text, family, weight, size, maxWidth) => {
-  let s = size;
+  // Start just above the size that fits rather than trying every one on the way down
+  ctx.font = `${weight} ${size}px ${family}`;
+  const wide = ctx.measureText(text).width;
+  let s = size - Math.max(0, Math.floor(size - (size * maxWidth) / wide) - 2);
   do {
     ctx.font = `${weight} ${s}px ${family}`;
     s -= 1;
@@ -76,7 +80,12 @@ export class SignAtlas {
     canvas.width = ATLAS_W;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    this.items.forEach(item => this.paint(ctx, item));
+    for (const item of this.items) {
+      this.paint(ctx, item);
+      if (due()) {
+        await rest();
+      }
+    }
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;

@@ -14,6 +14,7 @@ import {
   bridgeHeight,
 } from '../layout';
 import { karst, palm, stone, tree } from '../nature';
+import { rest } from '../pace';
 import { TEXT } from '../signs';
 import {
   RED_WOOD,
@@ -859,8 +860,9 @@ const buildBay = (b, signs, colliders, places, clear, clusters, props, rng) => {
   places.push(landmark('ha-long', 'Hạ Long Bay', BAY.x, BAY.z, [BAY.x, BAY.z], [6, 6]));
 };
 
-export const buildNorth = (b, ctx) => {
+export const buildNorth = async (b, ctx) => {
   const { signs, colliders, places, clear, clusters, props, rng } = ctx;
+  await rest();
   b.wear(IRONWORK, () => buildLongBien(b, signs, colliders));
   places.push(
     landmark(
@@ -879,9 +881,14 @@ export const buildNorth = (b, ctx) => {
     sub: 'Long Biên Bridge',
     w: 5.2,
   });
+  await rest();
   b.wear(GRANITE, () => buildMausoleum(b, signs, colliders, places, clear, clusters, rng));
+  await rest();
   b.wear(PAGODA, () => buildOnePillar(b, signs, colliders, places, clear));
+  await rest();
   b.wear(TEMPLE, () => buildLiterature(b, signs, colliders, places, clear));
+  await rest();
   b.wear(LAKESIDE, () => buildSwordLake(b, signs, colliders, places, clear, clusters));
+  await rest();
   b.wear(BAYSIDE, () => buildBay(b, signs, colliders, places, clear, clusters, props, rng));
 };

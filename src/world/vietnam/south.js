@@ -14,6 +14,7 @@ import {
   landHeight,
 } from '../layout';
 import { palm, stone } from '../nature';
+import { rest } from '../pace';
 import { TEXT } from '../signs';
 import { tiledRoof } from '../town';
 import {
@@ -938,12 +939,18 @@ const buildCape = (b, signs, colliders, places, clear, rng) => {
   places.push(landmark('ca-mau', 'Cape Cà Mau', x + 1, z + 1.4, [x + 4, z + 1], [6, 5]));
 };
 
-export const buildSouth = (b, ctx) => {
+export const buildSouth = async (b, ctx) => {
   const { signs, colliders, places, clear, clusters, props, lamps, rng } = ctx;
+  await rest();
   b.wear(CITADEL, () => buildHue(b, signs, colliders, places, clear));
+  await rest();
   b.wear(HANDS, () => buildGolden(b, signs, colliders, places));
+  await rest();
   b.wear(OLD_TOWN, () => buildHoiAn(b, signs, colliders, places, clear, lamps, clusters));
+  await rest();
   b.wear(BRICKWORK, () => buildMySon(b, signs, colliders, places, clear, clusters, rng));
+  await rest();
   b.wear(MARKET, () => buildBenThanh(b, signs, colliders, places, clear, props));
+  await rest();
   b.wear(MONUMENT, () => buildCape(b, signs, colliders, places, clear, rng));
 };

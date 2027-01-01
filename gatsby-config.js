@@ -18,17 +18,31 @@ module.exports = {
     `gatsby-transformer-sharp`,
     {
       resolve: `gatsby-plugin-sitemap`,
-      options: { excludes: ['/admin/', '/archive/', '/ride/'] },
+      options: {
+        // In the top folder, which is where its own index and robots.txt say the files are
+        output: '/',
+        createLinkInHead: false, // it writes //sitemap-index.xml for the top folder; see head.js
+        excludes: ['/admin/', '/archive/', '/ride/'],
+      },
     },
-    `gatsby-plugin-robots-txt`,
+    {
+      resolve: `gatsby-plugin-robots-txt`,
+      options: {
+        host: null,
+        sitemap: `${portfolio.site.siteUrl}/sitemap-index.xml`,
+        policy: [{ userAgent: '*', allow: '/' }],
+      },
+    },
     {
       resolve: `gatsby-plugin-manifest`,
       options: {
         name: portfolio.site.title,
         short_name: portfolio.site.title,
         start_url: '/',
-        background_color: config.colors.darkNavy,
-        theme_color: config.colors.navy,
+        description: portfolio.site.description,
+        lang: 'en',
+        background_color: '#c9e6dc',
+        theme_color: '#c9e6dc',
         display: 'minimal-ui',
         icon: 'src/images/logo.png',
       },

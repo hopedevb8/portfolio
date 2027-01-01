@@ -2,7 +2,7 @@
   "site": {
     "title": "Dinh Hop",
     "description": "Dinh Hop, frontend developer in Vietnam. Shopify stores, Next.js dashboards and React apps for EVISU, Mothercare Hong Kong, 9Proxy and more.",
-    "siteUrl": "https://hopedev.pages.dev",
+    "siteUrl": "https://dinhhop.pages.dev",
     "image": "/og.png",
     "twitterUsername": ""
   },
@@ -44,7 +44,7 @@
       }
     ],
     "footer": {
-      "creditLink": "https://hopedev.pages.dev/",
+      "creditLink": "https://dinhhop.pages.dev/",
       "creditLabel": "Built by Dinh Hop",
       "creditText": "Frontend developer in Vietnam."
     }

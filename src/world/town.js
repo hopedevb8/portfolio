@@ -22,6 +22,7 @@ import {
 } from './layout';
 import { STONES, table } from './loose';
 import { createFlowers, createFoliage, palm, rocks, tree } from './nature';
+import { due, rest } from './pace';
 import { RACE_START } from './games';
 import { createRegions } from './regions';
 import { createGuards, createJunks, createVietnam } from './vietnam';
@@ -696,7 +697,7 @@ const buildDock = (b, signs, colliders, props, lamps) => {
   lampPost(props, lamps, x - 4.4, DOCK.z + 5.6, 1);
 };
 
-const createBoats = (scene, materials, signs, skills) => {
+const createBoats = async (scene, materials, signs, skills) => {
   const hulls = ['#2b6f8f', '#8f4a2c', '#2f7d5a', '#7a4d8c', '#a5662e'];
   const fruit = [
     ['#3f8f3a', 0.24],
@@ -705,7 +706,10 @@ const createBoats = (scene, materials, signs, skills) => {
     ['#ff9a3c', 0.17],
     ['#b9d777', 0.2],
   ];
-  return skills.slice(0, 10).map((skill, i) => {
+  const boats = [];
+  for (let i = 0; i < Math.min(10, skills.length); i++) {
+    const skill = skills[i];
+    await rest();
     const b = new Builder();
     const hull = new THREE.Shape();
     hull.moveTo(-2.7, 0.75);
@@ -757,8 +761,9 @@ const createBoats = (scene, materials, signs, skills) => {
       parent: group,
       ry: -group.rotation.y,
     });
-    return { group, phase: i * 1.7, y: group.position.y, ry: group.rotation.y };
-  });
+    boats.push({ group, phase: i * 1.7, y: group.position.y, ry: group.rotation.y });
+  }
+  return boats;
 };
 
 const buildPitch = (b, colliders) => {
@@ -942,7 +947,7 @@ export const buildBuffalo = (b, x, z, ry, colliders) => {
 };
 
 /** Builds everything that doesn't move and returns what the rest of the world needs to know about it. */
-export const createTown = (scene, materials, signs, shared, terrain, data, small) => {
+export const createTown = async (scene, materials, signs, shared, terrain, data, small) => {
   const rng = makeRng(2026);
   const b = new Builder();
   b.skin = SKIN;
@@ -1131,6 +1136,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     props.push({ kind: 'stool', x, z, ry: i, color: i % 2 ? '#2f73d0' : '#e2452f' }),
   );
 
+  await rest();
   const { mouth } = createRegions(b, {
     signs,
     colliders,
@@ -1141,7 +1147,8 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     rng,
     clear,
   });
-  createVietnam(b, { signs, colliders, places, props, lamps, clusters, clear });
+  await rest();
+  await createVietnam(b, { signs, colliders, places, props, lamps, clusters, clear });
   places.push({
     id: 'race',
     type: 'race',
@@ -1154,6 +1161,7 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     spawn: RACE_START,
   });
 
+  await rest();
   // Trees wherever there is open grass
   const free = (x, z, gap, tall = 0) => {
     if (landHeight(x, z) < -0.03) {
@@ -1184,8 +1192,11 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
   };
   const flowers = [];
   const petals = ['#ffffff', '#ffd34d', '#ff8fb4', '#c79bff', '#ff7a4a'];
-  const plant = (spot, wild, share) => {
+  const plant = async (spot, wild, share) => {
     for (let tries = 0, planted = 0; tries < 9000 && planted < wild; tries++) {
+      if (due()) {
+        await rest();
+      }
       const [x, z] = spot();
       if (Math.abs(z - RAIL_Z) < 5 || !free(x, z, 1.7, 6)) {
         continue;
@@ -1232,6 +1243,9 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
       colliders.push({ x, z, r: kind === 'bamboo' ? 0.8 : 0.34, sway: 3 });
     }
     for (let i = 0, tries = 0; i < (small ? 70 : 150) * share && tries < 2500; tries++) {
+      if (due()) {
+        await rest();
+      }
       const [x, z] = spot();
       if (Math.abs(z - RAIL_Z) > 3 && free(x, z, 0.9)) {
         i += 1;
@@ -1243,6 +1257,9 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
       }
     }
     for (let i = 0, tries = 0; i < (small ? 40 : 95) * share && tries < 2500; tries++) {
+      if (due()) {
+        await rest();
+      }
       const [x, z] = spot();
       if (Math.abs(z - RAIL_Z) > 4 && free(x, z, 1.3)) {
         i += 1;
@@ -1253,6 +1270,9 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
     }
     const enough = flowers.length + (small ? 500 : 1700) * share;
     for (let tries = 0; tries < 2600 && flowers.length < enough; tries++) {
+      if (due()) {
+        await rest();
+      }
       const [x, z] = spot();
       if (!free(x, z, 0.8)) {
         continue;
@@ -1267,15 +1287,19 @@ export const createTown = (scene, materials, signs, shared, terrain, data, small
       }
     }
   };
-  plant(() => [-190 + rng() * 385, -160 + rng() * 212], small ? 170 : 360, 1);
-  plant(() => [-118 + rng() * 246, 74 + rng() * 164], small ? 70 : 150, 0.4);
+  await plant(() => [-190 + rng() * 385, -160 + rng() * 212], small ? 170 : 360, 1);
+  await plant(() => [-118 + rng() * 246, 74 + rng() * 164], small ? 70 : 150, 0.4);
+  await rest();
   createFlowers(scene, materials.leaf, flowers);
 
-  scene.add(b.build(materials, 44));
-  createFoliage(scene, shared, clusters, rng, small);
+  scene.add(await b.raise(materials, 44));
+  await createFoliage(scene, shared, clusters, rng, small);
+  await rest();
   const moveLight = createLampPools(scene, shared, lamps);
-  const boats = createBoats(scene, materials, signs, data.skills);
+  const boats = await createBoats(scene, materials, signs, data.skills);
+  await rest();
   const sail = createJunks(scene, materials);
+  await rest();
   const guards = createGuards(scene, shared);
 
   return {

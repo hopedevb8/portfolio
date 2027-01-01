@@ -8,6 +8,12 @@ import Touch from './Touch';
 import { Icon, Warning } from './icons';
 import { Hud, Intro, Stage } from './styles';
 
+// The town is a large download, so it starts as soon as this file is read
+const getWorld = () => import('../../world');
+if (typeof window !== 'undefined') {
+  getWorld().catch(() => {}); // a failure is dealt with where the town is started
+}
+
 const read = (key, fallback) => {
   try {
     return JSON.parse(window.localStorage.getItem(key)) || fallback;
@@ -118,20 +124,22 @@ const Ride = () => {
     const start = async () => {
       try {
         // Give the CMS a moment to answer, so the houses carry its latest projects
-        const [{ createWorld }] = await Promise.all([
-          import('../../world'),
-          new Promise(resolve => setTimeout(resolve, 700)),
-        ]);
+        const answered = new Promise(resolve => setTimeout(resolve, 700));
+        const { createWorld } = await getWorld();
         if (gone) {
           return;
         }
-        const snapshot = latest.current;
-        const keys = snapshot.projects.map(project => project.key);
-        const saved = list(read('ride-delivered')).filter(key => keys.includes(key));
+        let snapshot = null;
+        let keys = [];
         const made = await createWorld({
           canvas: canvas.current,
-          data: snapshot,
-          delivered: saved,
+          getData: async () => {
+            await answered;
+            snapshot = latest.current;
+            keys = snapshot.projects.map(project => project.key);
+            return snapshot;
+          },
+          delivered: list(read('ride-delivered')),
           treats: list(read('ride-treats')),
           small: coarse || window.innerWidth < 760,
           reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -197,7 +205,7 @@ const Ride = () => {
         const wide = VIEWS[read('ride-view', 0)] ? read('ride-view', 0) : 0;
         made.setView(VIEWS[wide][0]);
         setView(wide);
-        setDelivered(saved);
+        setDelivered(list(read('ride-delivered')).filter(key => keys.includes(key)));
         setSky(made.sky());
         setTreats(list(read('ride-treats')));
         setData(snapshot);
